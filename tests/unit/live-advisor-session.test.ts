@@ -212,6 +212,29 @@ describe('live advisor match events', () => {
     expect(m.notify).toHaveBeenLastCalledWith('live-advisor-recap-ready', null)
   })
 
+  it('re-analyzes rerolled candidates only when the highlight mode is live', async () => {
+    setLiveAdvisorGameflow('InProgress')
+    await tick(0)
+    m.candidates = [1053, 2083, 1336]
+    await tick()
+    expect(m.analyze).toHaveBeenCalledTimes(1)
+
+    m.candidates = [1053, 2083, 9001]
+    await tick()
+    await tick()
+    expect(m.analyze).toHaveBeenCalledTimes(1)
+
+    m.store.set('augments.highlightMode', 'live')
+    m.candidates = [1053, 7001, 9001]
+    await tick()
+    m.candidates = [8001, 7001, 9001]
+    await tick()
+    await tick()
+    await tick()
+    expect(m.analyze).toHaveBeenCalledTimes(2)
+    expect(m.analyze.mock.calls[1][1].request.candidateAugments).toEqual([8001, 7001, 9001])
+  })
+
   it('wakes up immediately on augment events without waiting for the 2s poll interval', async () => {
     setLiveAdvisorGameflow('InProgress')
     await tick(0)
