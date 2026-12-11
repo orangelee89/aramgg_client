@@ -21,10 +21,11 @@ export const electronAPI: ElectronAPI = {
   windows: {
     ready: () => requireElectronAPI().windows.ready(),
     showPopup: (...args) => requireElectronAPI().windows.showPopup(...args),
-    showCurrentChampion: () => requireElectronAPI().windows.showCurrentChampion(),
+    showCurrentChampion: (presentation) => requireElectronAPI().windows.showCurrentChampion(presentation),
     getTabGuideStatus: () => requireElectronAPI().windows.getTabGuideStatus(),
     setTabGuideEnabled: (enabled) => requireElectronAPI().windows.setTabGuideEnabled(enabled),
     hidePopup: (...args) => requireElectronAPI().windows.hidePopup(...args),
+    setQuickGuideDragging: (active) => requireElectronAPI().windows.setQuickGuideDragging(active),
     hideFloating: (...args) => requireElectronAPI().windows.hideFloating(...args),
     hideAugmentSidePanel: (...args) => requireElectronAPI().windows.hideAugmentSidePanel(...args),
     toggleMain: (...args) => requireElectronAPI().windows.toggleMain(...args),
@@ -110,6 +111,7 @@ export const electronAPI: ElectronAPI = {
       requireElectronAPI().diagnostics.testShowRandomFloating(...args),
     testShowRandomPopup: (...args) =>
       requireElectronAPI().diagnostics.testShowRandomPopup(...args),
+    testShowQuickGuide: () => requireElectronAPI().diagnostics.testShowQuickGuide(),
     testShowBenchRecommendation: (...args) =>
       requireElectronAPI().diagnostics.testShowBenchRecommendation(...args),
     logRendererError: (...args) => requireElectronAPI().diagnostics.logRendererError(...args),
@@ -126,6 +128,16 @@ export const electronAPI: ElectronAPI = {
     copyImage: (...args) => requireElectronAPI().postGameShare.copyImage(...args),
     saveImage: (...args) => requireElectronAPI().postGameShare.saveImage(...args),
     hideWindow: (...args) => requireElectronAPI().postGameShare.hideWindow(...args),
+  },
+  liveAdvisor: {
+    getKeyStatus: () => requireElectronAPI().liveAdvisor.getKeyStatus(),
+    setApiKey: (apiKey) => requireElectronAPI().liveAdvisor.setApiKey(apiKey),
+    clearApiKey: () => requireElectronAPI().liveAdvisor.clearApiKey(),
+    getMatchSnapshot: (options) => requireElectronAPI().liveAdvisor.getMatchSnapshot(options),
+    getSession: () => requireElectronAPI().liveAdvisor.getSession(),
+    getRecap: () => requireElectronAPI().liveAdvisor.getRecap(),
+    deleteRecap: (endedAt) => requireElectronAPI().liveAdvisor.deleteRecap(endedAt),
+    analyze: (options) => requireElectronAPI().liveAdvisor.analyze(options),
   },
   events: {
     on: (...args) => requireElectronAPI().events.on(...args),

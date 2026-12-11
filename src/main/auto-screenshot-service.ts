@@ -40,6 +40,7 @@ import store from './modules/app-store.ts'
 import { createTencentAugmentSource } from './services/augments/tencent-augment-runtime.ts'
 import { isGameDiagnosticsEnabled } from './services/diagnostics/diagnostic-settings.ts'
 import { getPartialOcrScreenshotDir } from './modules/app-paths.ts'
+import { MAX_LIVE_ADVISOR_OWNED_AUGMENTS } from '../shared/live-advisor-types.ts'
 import {
     createInitialPartialAugmentSelection,
     getAugmentIds,
@@ -202,6 +203,16 @@ class AutoScreenshotService {
                 observedAt: new Date(details.at).toISOString(), candidateIndex: details.index,
                 augmentKey: details.key, selectedAugmentId: details.id, idSource: 'local-catalogue',
             })
+            const pickedId = Number(details.id)
+            if (Number.isSafeInteger(pickedId) && pickedId > 0 && !this.sessionSelectedAugmentIds.includes(pickedId)) {
+                this.sessionSelectedAugmentIds = [...this.sessionSelectedAugmentIds, pickedId]
+                    .slice(-MAX_LIVE_ADVISOR_OWNED_AUGMENTS)
+                logger.info('[live-advisor] session selected augments updated', {
+                    pickedId,
+                    myAugments: this.sessionSelectedAugmentIds,
+                })
+                this._emitLiveAdvisorAugmentChange('selection-completed')
+            }
             this.clearAugmentState('tencent-selection-completed')
         }, timing => this._onTencentCandidatesReady(timing))
         this.isRunning = false
@@ -259,6 +270,8 @@ class AutoScreenshotService {
         this.lastDetectedAugmentIds = []
         this.lastDetectedAugments = []
         this.lastDetectedAugmentSlotFingerprints = []
+        this.sessionSelectedAugmentIds = []
+        this.liveAdvisorListeners = new Set()
         this.lastFullDetectionDiagnosticKey = ''
         this.lastFullDetectionDiagnosticLogAt = 0
         this.manualHiddenAugmentIds = []
@@ -322,6 +335,9 @@ class AutoScreenshotService {
         this.lastDetectedAugmentIds = []
         this.lastDetectedAugments = []
         this.lastDetectedAugmentSlotFingerprints = []
+        if (this.gameflowPhase !== 'InProgress') {
+            this.sessionSelectedAugmentIds = []
+        }
         this.lastFullDetectionDiagnosticKey = ''
         this.lastFullDetectionDiagnosticLogAt = 0
         this.manualHiddenAugmentIds = []
@@ -399,6 +415,14 @@ class AutoScreenshotService {
             this.candidateStreak = 0
             this.pendingFullCapture = false
             this.fullOcrCooldownUntil = 0
+            if (this.sessionSelectedAugmentIds.length > 0) {
+                logger.info('[live-advisor] session selected augments cleared', {
+                    reason: `gameflow-${phase}`,
+                    previousAugments: this.sessionSelectedAugmentIds,
+                })
+            }
+            this.sessionSelectedAugmentIds = []
+            this._emitLiveAdvisorAugmentChange(`gameflow-${phase}`)
             this._setCaptureMode('idle', `gameflow-${phase}`)
             if (this.lastDetectedAugmentIds.length > 0) {
                 this.clearAugmentState(`gameflow-${phase}`)
@@ -408,6 +432,62 @@ class AutoScreenshotService {
 
     isAnalysisAllowedByGameflow() {
         return !this.gameflowPhase || this.gameflowPhase === 'InProgress' || this.gameflowPhase === 'None'
+    }
+
+    getLiveAdvisorAugmentState() {
+        const candidateAugments = (this.lastDetectedAugmentIds || [])
+            .map(id => Number(id))
+            .filter(id => Number.isSafeInteger(id) && id > 0)
+            .slice(0, 4)
+        return {
+            myAugments: [...this.sessionSelectedAugmentIds],
+            candidateAugments,
+            observedAt: this.lastDetectedAugmentAt || null,
+        }
+    }
+
+    onLiveAdvisorAugmentChange(listener: (reason: string) => void) {
+        if (typeof listener !== 'function') return () => {}
+        this.liveAdvisorListeners.add(listener)
+        return () => {
+            this.liveAdvisorListeners.delete(listener)
+        }
+    }
+
+    _emitLiveAdvisorAugmentChange(reason: string) {
+        for (const listener of this.liveAdvisorListeners) {
+            try {
+                listener(reason)
+            } catch (error) {
+                logger.debug('[live-advisor] augment change listener failed', error?.message || String(error))
+            }
+        }
+    }
+
+    restoreSessionSelectedAugments(ids: number[] = []) {
+        const normalized = []
+        const seen = new Set()
+        for (const raw of Array.isArray(ids) ? ids : []) {
+            const id = Number(raw)
+            if (!Number.isSafeInteger(id) || id <= 0 || seen.has(id)) continue
+            seen.add(id)
+            normalized.push(id)
+            if (normalized.length >= MAX_LIVE_ADVISOR_OWNED_AUGMENTS) break
+        }
+        if (normalized.length === 0) return false
+        const merged = [...normalized]
+        for (const existing of this.sessionSelectedAugmentIds) {
+            if (!seen.has(existing) && merged.length < MAX_LIVE_ADVISOR_OWNED_AUGMENTS) {
+                seen.add(existing)
+                merged.push(existing)
+            }
+        }
+        if (merged.join(',') === this.sessionSelectedAugmentIds.join(',')) return false
+        this.sessionSelectedAugmentIds = merged
+        logger.info('[live-advisor] session selected augments restored', {
+            myAugments: this.sessionSelectedAugmentIds,
+        })
+        return true
     }
 
     _isCurrentAnalysisRun(runId) {
@@ -441,6 +521,7 @@ class AutoScreenshotService {
             ageMs,
         })
         this._notifyAugmentCleared(reason)
+        this._emitLiveAdvisorAugmentChange(reason)
     }
 
     /**
@@ -1542,6 +1623,7 @@ class AutoScreenshotService {
             if (!this._isCurrentAnalysisRun(runId)) {
                 return
             }
+            this._emitLiveAdvisorAugmentChange('candidates-detected')
             // 从store中获取缓存的英雄ID
             const championId = store.get('lastSelectedChampionId')
 
@@ -1978,6 +2060,7 @@ class AutoScreenshotService {
         this.lastDetectedAugmentIds = []
         this.lastDetectedAugments = []
         this.lastDetectedAugmentSlotFingerprints = []
+        this.sessionSelectedAugmentIds = []
         this.lastFullDetectionDiagnosticKey = ''
         this.lastFullDetectionDiagnosticLogAt = 0
         this.manualHiddenAugmentIds = []

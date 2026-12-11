@@ -4,13 +4,17 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import AugmentWinrateOverlay from '../../src/renderer/components/AugmentWinrateOverlay.vue'
 import PatchTrendsPanel from '../../src/renderer/components/PatchTrendsPanel.vue'
+import LiveAdvisorPanel from '../../src/renderer/components/LiveAdvisorPanel.vue'
 import { messages } from '../../src/renderer/i18n/messages.ts'
 import { buildChampionPatchEvidence } from '../../src/main/services/patch-evidence.ts'
 import type { SupportedDataLocale } from '../../src/shared/ipc-contract.ts'
+import type { LiveAdvisorKeyStatus, LiveAdvisorKeyStatusResult } from '../../src/shared/live-advisor-types.ts'
 
-const { loadChampionData, handlers, getLocale } = vi.hoisted(() => ({
+const { loadChampionData, handlers, getLocale, liveAdvisor, windows } = vi.hoisted(() => ({
   loadChampionData: vi.fn(),
   getLocale: vi.fn(),
+  liveAdvisor: { getKeyStatus: vi.fn(), getMatchSnapshot: vi.fn(), getSession: vi.fn(), analyze: vi.fn() },
+  windows: { hidePopup: vi.fn(), setQuickGuideDragging: vi.fn() },
   handlers: new Map<string, (data: unknown) => void>(),
 }))
 vi.mock('../../src/renderer/native/electron-api.ts', () => ({
@@ -24,6 +28,8 @@ vi.mock('../../src/renderer/native/electron-api.ts', () => ({
       return () => handlers.delete(name)
     } },
     winrate: { loadChampionData },
+    liveAdvisor,
+    windows,
   },
 }))
 
@@ -43,11 +49,12 @@ function detail(championId = 103, locale: SupportedDataLocale = 'zh-CN') {
 let wrapper: VueWrapper | undefined
 beforeEach(() => {
   handlers.clear()
+  liveAdvisor.getSession.mockResolvedValue({ revision: 0, snapshot: null, trigger: null, analyzing: false, result: null })
   getLocale.mockResolvedValue({ locale: 'zh-CN' })
   loadChampionData.mockImplementation(async (id: number) => detail(id))
   vi.spyOn(console, 'info').mockImplementation(() => {})
 })
-afterEach(() => { wrapper?.unmount(); wrapper = undefined })
+afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.unstubAllGlobals() })
 
 async function render(locale: SupportedDataLocale = 'zh-CN', variant = 'popup') {
   getLocale.mockResolvedValue({ locale })
@@ -75,9 +82,9 @@ function deferred<T>() {
 
 describe('champion detail tabs', () => {
   it.each([
-    ['zh-CN', ['海克斯', '出装', '版本改动']],
-    ['en-US', ['Augments', 'Builds', 'Patch changes']],
-    ['zh-TW', ['增幅裝置', '出裝', '版本改動']],
+    ['zh-CN', ['海克斯', '出装', '版本改动', '实时决策']],
+    ['en-US', ['Augments', 'Builds', 'Patch changes', 'Live advice']],
+    ['zh-TW', ['增幅裝置', '出裝', '版本改動', '即時決策']],
   ] as const)('keeps augments as the default and mounts the whole patch panel only inside the third tab in %s', async (locale, labels) => {
     const { view } = await render(locale)
     const tabs = view.findAll('.tabs-list .tab-btn')
@@ -120,6 +127,129 @@ describe('champion detail tabs', () => {
     await show(103)
     expect(view.get('.tab-btn.active').text()).toBe('出装')
     expect(view.findComponent(PatchTrendsPanel).exists()).toBe(false)
+  })
+
+  it('enables manual in-game analysis when a key is saved while the panel is open', async () => {
+    vi.stubGlobal('electronAPI', { liveAdvisor })
+    const noKey: LiveAdvisorKeyStatus = {
+      configured: false, maskedKey: null, storageMode: 'none',
+      encryptionAvailable: true, apiOrigin: 'https://data.dtodo.cn',
+    }
+    const initialStatus = deferred<LiveAdvisorKeyStatusResult>()
+    liveAdvisor.getKeyStatus.mockReturnValueOnce(initialStatus.promise)
+    liveAdvisor.getMatchSnapshot.mockResolvedValue({ success: true, data: {
+      source: 'live-client', summary: { myChampionName: 'Ahri', enemyCount: 5, myItemCount: 1, candidateAugmentCount: 0 },
+    } })
+    liveAdvisor.analyze.mockResolvedValue({ success: false, errorCode: 'live_match_unavailable' })
+
+    const { view } = await render()
+    handlers.get('for-popup')!({ championId: 103, presentation: 'in-game', dataSource: 'current-champion' })
+    await flushPromises()
+    expect(view.get('[data-testid="in-game-guide"]').exists()).toBe(true)
+    const tabs = view.findAll('.in-game-tabs .tab-btn')
+    expect(tabs.map(tab => tab.text())).toEqual(['局内速查', '实时决策'])
+    await tabs[1].trigger('click')
+    const panel = view.getComponent(LiveAdvisorPanel)
+    const analyzeButton = () => panel.findAll('button').find(button => button.text() === '分析当前局势')!
+    expect(analyzeButton().attributes('disabled')).toBeDefined()
+
+    const keyChanged = handlers.get('live-advisor-key-status-changed')!
+    keyChanged({ ...noKey, configured: true, maskedKey: 'hx_live_****1234', storageMode: 'safeStorage' })
+    initialStatus.resolve({ success: true, data: noKey })
+    await flushPromises()
+    expect(analyzeButton().attributes('disabled')).toBeUndefined()
+    expect(liveAdvisor.analyze).not.toHaveBeenCalled()
+
+    await analyzeButton().trigger('click')
+    await flushPromises()
+    expect(liveAdvisor.analyze).toHaveBeenCalledWith({ fallbackChampionId: 103, useSampleMatch: false })
+    expect(panel.get('[role="alert"]').text()).toContain('暂时读不到实时对局数据')
+    keyChanged(noKey)
+    await flushPromises()
+    expect(analyzeButton().attributes('disabled')).toBeDefined()
+
+    handlers.get('for-popup')!({ championId: 103, presentation: 'tab-guide' })
+    await flushPromises()
+    expect(view.get('[data-testid="in-game-guide"]').exists()).toBe(true)
+    expect(view.find('.in-game-tabs').exists()).toBe(false)
+    expect(view.get('[data-testid="quick-live-advice"]').text()).toContain('实时决策')
+    expect(handlers.has('live-advisor-key-status-changed')).toBe(true)
+  })
+
+  it('shows online advice beside the build and replaces stale choices with the current local candidates', async () => {
+    vi.stubGlobal('electronAPI', { liveAdvisor })
+    liveAdvisor.getKeyStatus.mockResolvedValue({ success: false })
+    const { view } = await render()
+    handlers.get('for-popup')!({ championId: 103, presentation: 'quick-guide' })
+    await flushPromises()
+    const snapshot = {
+      source: 'live-client', capturedAt: 100, summary: { myChampionId: 103, gameTimeSeconds: 95 },
+      request: { candidateAugments: [1001, 1003, 1004] },
+    }
+    const update = handlers.get('live-advisor-session-changed')!
+    update({
+      revision: 1, snapshot, analyzing: false, trigger: 'augments',
+      result: { success: true, snapshot, data: {
+        itemRecommendation: { nextItems: [{ id: 3031, name: 'Advice item', reasons: ['Item reason'] }] },
+        augmentRecommendation: { candidates: [{ found: true, id: 1003, name: 'Advice augment' }] },
+      } },
+    })
+    await flushPromises()
+    const compact = view.get('[data-testid="quick-live-advice"]')
+    expect(compact.text()).toContain('Advice item')
+    expect(compact.text()).toContain('Advice augment')
+    expect(view.get('[data-testid="in-game-guide"]').exists()).toBe(true)
+    update({ revision: 2, snapshot: { ...snapshot, capturedAt: 101, request: { candidateAugments: [1002] } } })
+    await flushPromises()
+    expect(compact.text()).toContain('Advice item')
+    expect(compact.text()).toContain('zh-CN augment')
+    expect(compact.text()).not.toContain('Advice augment')
+    expect(liveAdvisor.analyze).not.toHaveBeenCalled()
+  })
+
+  it('allows a long press on the quick header and closes the overlay from the header button', async () => {
+    const { view } = await render()
+    handlers.get('for-popup')!({ championId: 103, presentation: 'quick-guide', dataSource: 'quick-guide-test' })
+    await flushPromises()
+    expect(view.get('[data-testid="quick-live-advice"]').text()).toContain('示例')
+    const handle = view.get<HTMLElement>('[title="长按标题栏拖动"]')
+    handle.element.setPointerCapture = vi.fn()
+    vi.useFakeTimers()
+    try {
+      await handle.trigger('pointerdown', { button: 0, pointerId: 1 })
+      await vi.advanceTimersByTimeAsync(279)
+      expect(windows.setQuickGuideDragging).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(windows.setQuickGuideDragging).toHaveBeenCalledWith(true)
+      await handle.trigger('pointerup', { button: 0, pointerId: 1 })
+      expect(windows.setQuickGuideDragging).toHaveBeenLastCalledWith(false)
+      await view.get('button[aria-label="关闭"]').trigger('click')
+      expect(windows.hidePopup).toHaveBeenCalledWith('quick-guide')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows local candidates as soon as an in-game snapshot arrives', async () => {
+    vi.stubGlobal('electronAPI', { liveAdvisor })
+    liveAdvisor.getKeyStatus.mockResolvedValue({ success: false })
+    liveAdvisor.getMatchSnapshot.mockResolvedValue({ success: true, data: null })
+    const { view } = await render()
+    handlers.get('for-popup')!({ championId: 103, presentation: 'in-game' })
+    await flushPromises()
+    await view.findAll('.in-game-tabs .tab-btn')[1].trigger('click')
+    await flushPromises()
+    handlers.get('live-advisor-session-changed')!({ revision: 1, trigger: 'augments', analyzing: false, result: null,
+      snapshot: { source: 'live-client', capturedAt: 100, summary: { myChampionId: 103, enemyCount: 5, myItemCount: 2, candidateAugmentCount: 3 },
+        request: { candidateAugments: [1003, 1002, 1004] } },
+    })
+    await flushPromises()
+
+    const panel = view.getComponent(LiveAdvisorPanel)
+    expect(panel.text()).toContain('候选海克斯 · 本英雄胜率')
+    expect(panel.findAll('li')).toHaveLength(3)
+    expect(panel.findAll('li')[0].text()).toContain('55.0%')
+    expect(liveAdvisor.analyze).not.toHaveBeenCalled()
   })
 
   it('resets to augments and clears the old patch evidence while a new hero loads', async () => {

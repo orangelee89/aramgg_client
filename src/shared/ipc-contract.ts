@@ -1,7 +1,17 @@
 import type { AugmentHighlightMode } from './augment-highlight.ts'
 import type { ChampionPatchEvidence } from './patch-evidence.ts'
+import type {
+  LiveAdvisorAnalyzeOptions,
+  LiveAdvisorAnalyzeResult,
+  LiveAdvisorKeyStatus,
+  LiveAdvisorKeyStatusResult,
+  LiveAdvisorRecap,
+  LiveAdvisorSessionUpdate,
+  LiveAdvisorSnapshotResult,
+} from './live-advisor-types.ts'
 
 export type Unsubscribe = () => void
+export const QUICK_GUIDE_HEADER_HEIGHT = 44
 
 export type AppStoreKey =
   | 'lastSelectedChampionId'
@@ -485,7 +495,7 @@ export interface TabGuideStatus {
 }
 
 export interface OverlayPayload extends LooseRecord {
-  presentation?: 'in-game' | 'full'
+  presentation?: 'in-game' | 'quick-guide' | 'tab-guide' | 'full'
   championId?: number | null
   championName?: string
   augments?: LooseRecord[]
@@ -551,6 +561,9 @@ export interface ElectronEventMap {
   'match-history-updated': [payload: MatchHistoryUpdatedPayload]
   'augment-highlight-mode-changed': [payload: AugmentHighlightModeChangedPayload]
   'aram-preferences-changed': [payload: { key: 'aram.teammateAnalysis' | 'aram.benchNoCooldown'; value: boolean }]
+  'live-advisor-key-status-changed': [payload: LiveAdvisorKeyStatus]
+  'live-advisor-session-changed': [payload: LiveAdvisorSessionUpdate]
+  'live-advisor-recap-ready': [payload: LiveAdvisorRecap | null]
 }
 
 export type ElectronEventChannel = keyof ElectronEventMap
@@ -564,7 +577,8 @@ export interface ElectronAPI {
   windows: {
     ready(): void
     showPopup(data: OverlayPayload): void
-    showCurrentChampion(): Promise<OperationResult>
+    showCurrentChampion(presentation?: 'quick'): Promise<OperationResult>
+    setQuickGuideDragging(active: boolean): void
     getTabGuideStatus(): Promise<TabGuideStatus>
     setTabGuideEnabled(enabled: boolean): Promise<TabGuideStatus>
     hidePopup(reason?: string): void
@@ -649,6 +663,7 @@ export interface ElectronAPI {
     testShowFloating(data: LooseRecord): Promise<OperationResult>
     testShowRandomFloating(): Promise<OperationResult>
     testShowRandomPopup(): Promise<OperationResult>
+    testShowQuickGuide(): Promise<OperationResult>
     testShowBenchRecommendation(): Promise<OperationResult>
     logRendererError(errorData: LooseRecord): Promise<OperationResult>
     logRendererInfo(data: LooseRecord): void
@@ -664,6 +679,16 @@ export interface ElectronAPI {
     copyImage(dataUrl: string): Promise<OperationResult>
     saveImage(dataUrl: string, suggestedFilename?: string): Promise<OperationResult>
     hideWindow(): Promise<OperationResult>
+  }
+  liveAdvisor: {
+    getKeyStatus(): Promise<LiveAdvisorKeyStatusResult>
+    setApiKey(apiKey: string): Promise<LiveAdvisorKeyStatusResult>
+    clearApiKey(): Promise<LiveAdvisorKeyStatusResult>
+    getMatchSnapshot(options?: { fallbackChampionId?: number | null }): Promise<LiveAdvisorSnapshotResult>
+    getSession(): Promise<LiveAdvisorSessionUpdate>
+    getRecap(): Promise<LiveAdvisorRecap | null>
+    deleteRecap(endedAt: number): Promise<OperationResult>
+    analyze(options?: LiveAdvisorAnalyzeOptions): Promise<LiveAdvisorAnalyzeResult>
   }
   events: {
     on<K extends ElectronEventChannel>(

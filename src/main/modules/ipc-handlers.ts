@@ -26,6 +26,7 @@ import {
     getPopupWindow,
     raiseOverlayWindow,
     hidePostGamePosterWindow,
+    setQuickGuideDragging,
 } from './window-manager.ts'
 import logger from './logger.ts'
 import { showPostGamePosterPopup } from './post-game-poster-window.ts'
@@ -52,6 +53,7 @@ import { registerPreferencesIpcHandlers } from '../ipc/preferences-handlers.ts'
 import { registerSystemIpcHandlers } from '../ipc/system-handlers.ts'
 import { registerFeedbackIpcHandlers } from '../ipc/feedback-handlers.ts'
 import { registerChampionRankingsIpcHandlers } from '../ipc/champion-rankings-handlers.ts'
+import { registerLiveAdvisorIpcHandlers } from '../services/live-advisor/ipc-handlers.ts'
 import { trustedIpcMain as ipcMain } from '../security/trusted-ipc.ts'
 import { shouldRaiseOverlayWindow } from './overlay-window-state.ts'
 
@@ -363,7 +365,8 @@ async function buildRandomBenchRecommendation(currentChampionId: number | null =
 
 export function registerIpcHandlers(isDev: boolean): void {
     registerPreferencesIpcHandlers()
-    ipcMain.handle('show-current-champion', () => showCurrentChampionGuide())
+    ipcMain.handle('show-current-champion', (_event, presentation: unknown) =>
+        showCurrentChampionGuide(presentation === 'quick' ? 'quick' : 'manual'))
     ipcMain.handle('get-tab-guide-status', () => getTabGuideStatus())
     ipcMain.handle('set-tab-guide-enabled', (_event, enabled: unknown) => {
         if (typeof enabled !== 'boolean') throw new Error('Expected a boolean')
@@ -372,6 +375,7 @@ export function registerIpcHandlers(isDev: boolean): void {
     registerSystemIpcHandlers()
     registerFeedbackIpcHandlers()
     registerChampionRankingsIpcHandlers()
+    registerLiveAdvisorIpcHandlers()
 
     ipcMain.on('renderer-ready', (event) => markRendererReady(event.sender))
 
@@ -424,6 +428,10 @@ export function registerIpcHandlers(isDev: boolean): void {
             championId: data?.championId || null,
             durationMs: getElapsedMs(startedAt),
         })
+    })
+
+    ipcMain.on('quick-guide-drag', (event, active: unknown) => {
+        if (event.sender === getPopupWindow()?.webContents && typeof active === 'boolean') setQuickGuideDragging(active)
     })
 
     ipcMain.on('hide-popup', async (_event, reason = 'renderer') => {
@@ -549,6 +557,8 @@ export function registerIpcHandlers(isDev: boolean): void {
             return { success: false, error: getErrorMessage(error) }
         }
     })
+
+    ipcMain.handle('test-show-quick-guide', () => showCurrentChampionGuide('quick-preview'))
 
     ipcMain.handle('test-show-random-popup', async () => {
         const startedAt = Date.now()

@@ -1,0 +1,10 @@
+import type { SupportedDataLocale } from '../../shared/ipc-contract.ts'
+import { liveAdvisorEnUS } from './live-advisor/en-us.ts'
+import { liveAdvisorZhCN } from './live-advisor/zh-cn.ts'
+import { liveAdvisorZhTW } from './live-advisor/zh-tw.ts'
+
+export const liveAdvisorMessages: Record<SupportedDataLocale, Record<string, unknown>> = {
+  'zh-CN': liveAdvisorZhCN,
+  'en-US': liveAdvisorEnUS,
+  'zh-TW': liveAdvisorZhTW,
+}
