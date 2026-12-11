@@ -184,6 +184,11 @@ const router = createRouter({
       component: () => import('./components/PostGamePosterWindowView.vue'),
     },
     {
+      path: '/advisor-button',
+      name: 'AdvisorButton',
+      component: () => import('./components/AdvisorButtonView.vue'),
+    },
+    {
       path: '/bench-swap-strip',
       name: 'BenchSwapStrip',
       component: () => import('./components/BenchSwapStripView.vue'),

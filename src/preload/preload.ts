@@ -194,6 +194,9 @@ const electronAPI: ElectronAPI = {
     getRecap: () => ipcRenderer.invoke('live-advisor-get-recap'),
     deleteRecap: (endedAt) => ipcRenderer.invoke('live-advisor-delete-recap', endedAt),
     analyze: (options) => ipcRenderer.invoke('live-advisor-analyze', options),
+    getInGamePrefs: () => ipcRenderer.invoke('live-advisor-get-in-game-prefs'),
+    setInGamePrefs: (prefs) => ipcRenderer.invoke('live-advisor-set-in-game-prefs', prefs),
+    advisorButtonPointer: (action) => ipcRenderer.send('live-advisor-button-pointer', action),
   },
   events: { on, once },
 }

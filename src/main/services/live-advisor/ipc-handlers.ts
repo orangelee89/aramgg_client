@@ -7,6 +7,13 @@ import {
   getLiveAdvisorKeyStatus,
   setLiveAdvisorApiKey,
 } from './service.ts'
+import {
+  getLiveAdvisorInGamePrefs,
+  handleAdvisorButtonPointer,
+  refreshAdvisorButton,
+  setLiveAdvisorInGamePrefs,
+} from '../../modules/live-advisor-in-game.ts'
+import { getAdvisorButtonWindow } from '../../modules/window-manager.ts'
 import { analyzeLiveAdvisorManually, deleteLiveAdvisorRecap, getLiveAdvisorRecap, getLiveAdvisorSession } from './session.ts'
 
 export function registerLiveAdvisorIpcHandlers(): void {
@@ -19,12 +26,14 @@ export function registerLiveAdvisorIpcHandlers(): void {
   ipcMain.handle('live-advisor-set-api-key', (_event, apiKey: unknown) => {
     const result = setLiveAdvisorApiKey(apiKey)
     if (result.success && result.data) notifyAllWindows('live-advisor-key-status-changed', result.data)
+    refreshAdvisorButton()
     return result
   })
 
   ipcMain.handle('live-advisor-clear-api-key', () => {
     const result = clearLiveAdvisorApiKey()
     if (result.success && result.data) notifyAllWindows('live-advisor-key-status-changed', result.data)
+    refreshAdvisorButton()
     return result
   })
 
@@ -37,4 +46,11 @@ export function registerLiveAdvisorIpcHandlers(): void {
   ipcMain.handle('live-advisor-analyze', (_event, options?: LiveAdvisorAnalyzeOptions) =>
     analyzeLiveAdvisorManually(options ?? {}),
   )
+
+  ipcMain.handle('live-advisor-get-in-game-prefs', () => getLiveAdvisorInGamePrefs())
+  ipcMain.handle('live-advisor-set-in-game-prefs', (event, prefs: unknown) =>
+    event.sender === getMainWindow()?.webContents ? setLiveAdvisorInGamePrefs(prefs) : getLiveAdvisorInGamePrefs())
+  ipcMain.on('live-advisor-button-pointer', (event, action: unknown) => {
+    if (event.sender === getAdvisorButtonWindow()?.webContents) handleAdvisorButtonPointer(action)
+  })
 }

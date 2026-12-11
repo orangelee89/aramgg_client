@@ -2,6 +2,7 @@
 import { app, globalShortcut, BrowserWindow } from 'electron'
 import { showCurrentChampionGuide } from './champion-guide.ts'
 import { startTabGuideMonitor, stopTabGuideMonitor } from './tab-champion-guide.ts'
+import { initLiveAdvisorInGame } from './live-advisor-in-game.ts'
 import { applyLiveAdvisorFinalStats, getLiveAdvisorRecapToken, setLiveAdvisorGameflow } from '../services/live-advisor/session.ts'
 import { getLolGameStatus } from '../screenshot.ts'
 import { registerIpcHandlers } from './ipc-handlers.ts'
@@ -163,6 +164,8 @@ export async function init({ startBackgroundServices = true } = {}) {
     registerIpcHandlers(process.env.NODE_ENV === 'development')
     // 仅 macOS 启动按住 Tab 速查的轮询；其他平台直接返回。
     startTabGuideMonitor()
+    // fork：实时决策局内展示（阵亡弹速查、左上角按钮）
+    initLiveAdvisorInGame()
 
     // 创建主窗口
     const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged

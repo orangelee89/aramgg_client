@@ -2,6 +2,7 @@ import type { AugmentHighlightMode } from './augment-highlight.ts'
 import type { ChampionPatchEvidence } from './patch-evidence.ts'
 import type {
   LiveAdvisorAnalyzeOptions,
+  LiveAdvisorInGamePrefs,
   LiveAdvisorAnalyzeResult,
   LiveAdvisorKeyStatus,
   LiveAdvisorKeyStatusResult,
@@ -689,6 +690,9 @@ export interface ElectronAPI {
     getRecap(): Promise<LiveAdvisorRecap | null>
     deleteRecap(endedAt: number): Promise<OperationResult>
     analyze(options?: LiveAdvisorAnalyzeOptions): Promise<LiveAdvisorAnalyzeResult>
+    getInGamePrefs(): Promise<LiveAdvisorInGamePrefs>
+    setInGamePrefs(prefs: Partial<LiveAdvisorInGamePrefs>): Promise<LiveAdvisorInGamePrefs>
+    advisorButtonPointer(action: 'down' | 'up' | 'cancel'): void
   }
   events: {
     on<K extends ElectronEventChannel>(

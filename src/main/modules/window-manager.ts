@@ -66,6 +66,8 @@ let floatingWindow: BrowserWindow | null = null
 let augmentSidePanelWindow: BrowserWindow | null = null
 let postGamePosterWindow: BrowserWindow | null = null
 let benchSwapStripWindow: BrowserWindow | null = null
+let advisorButtonWindow: BrowserWindow | null = null
+export const ADVISOR_BUTTON_SIZE = 44
 let appQuitting = false
 let quitListenerRegistered = false
 let mainWindowCloseAllowed = false
@@ -1103,6 +1105,55 @@ export function hideBenchSwapStripWindow(): void {
         benchSwapStripWindow.hide()
     }
 }
+
+export const getAdvisorButtonWindow = () => advisorButtonWindow
+
+/**
+ * fork：局内左上角「实时决策」小按钮。无边框、透明、置顶、不抢焦点（点击不会把焦点从游戏抢走），
+ * 位置与拖动由 advisor-button.ts 管理。
+ */
+export const createAdvisorButtonWindow = async (
+    isDev: boolean,
+    devServerUrl: string
+): Promise<BrowserWindow> => {
+    const webPreferences = getWebPreferences(isDev)
+    if (!quitListenerRegistered && typeof app.on === 'function') {
+        quitListenerRegistered = true
+        app.on('before-quit', () => {
+            appQuitting = true
+        })
+    }
+    advisorButtonWindow = new BrowserWindow({
+        show: false,
+        frame: false,
+        transparent: true,
+        skipTaskbar: true,
+        resizable: false,
+        minimizable: false,
+        maximizable: false,
+        fullscreenable: false,
+        focusable: false,
+        alwaysOnTop: true,
+        hasShadow: false,
+        width: ADVISOR_BUTTON_SIZE,
+        height: ADVISOR_BUTTON_SIZE,
+        webPreferences,
+    })
+    setOverlayAlwaysOnTop(advisorButtonWindow, true, 'advisor-button')
+    attachWindowDiagnostics('advisor-button', advisorButtonWindow)
+    advisorButtonWindow.on('close', (event: Event) => {
+        if (!appQuitting) {
+            event.preventDefault()
+            advisorButtonWindow?.hide()
+        }
+    })
+    advisorButtonWindow.on('closed', () => {
+        advisorButtonWindow = null
+    })
+    await loadRendererRoute(advisorButtonWindow, 'advisor-button', isDev, devServerUrl, '/advisor-button', webPreferences.preload)
+    logger.info('实时决策按钮窗口已创建')
+    return advisorButtonWindow
+}
 export function getMatchDetailWindowBounds(area: Rectangle): Rectangle {
     const width = Math.max(1, Math.min(1200, area.width))
     const height = Math.max(1, Math.min(840, area.height))
@@ -1192,6 +1243,10 @@ export const ensurePostGamePosterWindow = createWindowLoader(
 export const ensureBenchSwapStripWindow = createWindowLoader(
     getBenchSwapStripWindow,
     () => createBenchSwapStripWindow(...getRendererRuntime()),
+)
+export const ensureAdvisorButtonWindow = createWindowLoader(
+    getAdvisorButtonWindow,
+    () => createAdvisorButtonWindow(...getRendererRuntime()),
 )
 
 export function ensureAugmentOverlayWindows(): Promise<[BrowserWindow | null, BrowserWindow | null]> {

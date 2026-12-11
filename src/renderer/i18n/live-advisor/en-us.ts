@@ -46,6 +46,11 @@ export const liveAdvisorEnUS = {
     lastAdvice: 'Most recent advice', advisedItem: 'Recommended item · {name}', advisedAugment: 'Recommended augment · {name}',
     noDecisions: 'No successful online advice was recorded for this match.', delete: 'Delete review', deleteFailed: 'Could not delete the review',
   },
+  inGame: {
+    deathPopup: 'Show the quick guide when you die (hides on respawn)',
+    inGameButton: 'Show an analyze button at the top-left in game (click to analyze, hold to drag)',
+    buttonTitle: 'Live advice: click to analyze, hold to drag',
+  },
   quick: {
     title: 'Quick guide', drag: 'Press and hold the header to move', nextItem: 'Next item', augments: 'Augment choices',
     componentNow: 'Buy component first: {name}', liveScore: 'Live score',

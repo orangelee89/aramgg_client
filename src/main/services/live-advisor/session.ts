@@ -60,6 +60,20 @@ let pollInFlight = false
 let pollPending = false
 let state: LiveAdvisorSessionUpdate = { revision: 0, snapshot: null, trigger: null, analyzing: false, result: null }
 
+// fork：局内展示（阵亡弹速查、左上角按钮）订阅对局事件，避免 session 反向依赖窗口模块。
+export type LiveAdvisorInGameEvent =
+  | { type: 'phase'; phase: GameflowPhase }
+  | { type: 'triggers'; triggers: GameTrigger[] }
+  | { type: 'analysis-finished'; trigger: LiveAdvisorTrigger; success: boolean }
+let inGameListener: ((event: LiveAdvisorInGameEvent) => void) | null = null
+export function setLiveAdvisorInGameListener(listener: ((event: LiveAdvisorInGameEvent) => void) | null) {
+  inGameListener = listener
+}
+function emitInGame(event: LiveAdvisorInGameEvent) {
+  try { inGameListener?.(event) }
+  catch (error) { logger.warn('[live-advisor] in-game listener failed', (error as Error).message) }
+}
+
 export const getLiveAdvisorSession = () => state
 export const getLiveAdvisorRecap = () => (store.get(RECAP_KEY) as LiveAdvisorRecap | undefined) ?? null
 export const getLiveAdvisorRecapToken = () => match
@@ -129,6 +143,7 @@ export function setLiveAdvisorGameflow(next: GameflowPhase) {
   if (next !== 'InProgress' && next !== 'None') clearPersistedSessionAugments(store)
   if (next === 'ChampSelect' || next === 'GameStart') match = null
   publish({ snapshot: null, trigger: null, result: null, analyzing: false })
+  emitInGame({ type: 'phase', phase: next })
   if (next !== 'InProgress') return
 
   const current = createEmptyMatch()
@@ -212,6 +227,7 @@ async function poll(current: Match) {
     }
   }
   const { triggers, candidatesChanged } = recordTriggers(current, player, candidates)
+  if (triggers.length) emitInGame({ type: 'triggers', triggers })
   const canAnalyze = canAnalyzeAutomatically(current)
   const ownedChanged = owned.join(',') !== augmentState.myAugments.join(',')
   if (triggers.length || candidatesChanged || ownedChanged || canAnalyze || current.snapshot?.locale !== getDataLocale()) {
@@ -278,12 +294,18 @@ async function runAnalysis(
         }
       }
     }
-    if (isCurrent(current)) publish({ result, snapshot: current.snapshot })
+    if (isCurrent(current)) {
+      publish({ result, snapshot: current.snapshot })
+      emitInGame({ type: 'analysis-finished', trigger, success: result.success })
+    }
     return result
   } catch (error) {
     logger.warn('[live-advisor] analysis interrupted', (error as Error).message)
     const result = { success: false, errorCode: 'upstream_error' } as const
-    if (current && isCurrent(current)) publish({ result })
+    if (current && isCurrent(current)) {
+      publish({ result })
+      emitInGame({ type: 'analysis-finished', trigger, success: false })
+    }
     return result
   } finally {
     analysisInFlight = false
