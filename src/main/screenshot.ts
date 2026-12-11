@@ -159,10 +159,13 @@ export const getLolGameWindowInfo = async () => {
 }
 
 export const getLolGameStatus = async () => {
-    const [processRunning, windowInfo] = await Promise.all([
-        isLolGameProcessRunning(),
-        getLolGameWindowInfo(),
-    ])
+    // fork：先查进程。进程确定不在时 isGameOpen 必为 false，不用再让 desktopCapturer 枚举全部窗口
+    // （4K 下每次约 180ms 主进程 CPU，空闲时每秒一次就是 ~18% 单核）。
+    const processRunning = await isLolGameProcessRunning()
+    if (processRunning === false) {
+        return { found: false, id: null, name: null, processRunning, isGameOpen: false }
+    }
+    const windowInfo = await getLolGameWindowInfo()
 
     return {
         ...windowInfo,
