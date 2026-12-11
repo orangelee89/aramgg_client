@@ -30,22 +30,30 @@ jobs:
         run: npm run build
       - name: Package for Windows
         run: npx electron-builder --win --publish never
-      - name: Rename installer
+      # 安装包名由 package.json win.artifactName 决定，latest.yml 里的 url 必须和 Release 附件同名，
+      # 客户端自动更新从 releases/latest/download/latest.yml 读取，不要再改名。
+      - name: Check update metadata
         shell: bash
         run: |
           cd build
-          for f in *Setup*.exe; do mv "$f" "aramgg_banma_city-Setup-$(node -p "require('../package.json').version")-win-x64.exe"; done
-          ls -la *.exe
+          ls -la *.exe latest.yml
+          exe="aramgg_banma_city-Setup-$(node -p "require('../package.json').version")-win-x64.exe"
+          test -f "$exe"
+          grep -q "path: $exe" latest.yml
       - uses: actions/upload-artifact@v4
         with:
           name: aramgg_banma_city-windows
-          path: build/*.exe
+          path: |
+            build/*.exe
+            build/latest.yml
           if-no-files-found: error
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: build/*.exe
+          files: |
+            build/*.exe
+            build/latest.yml
 
   build-mac:
     runs-on: macos-latest

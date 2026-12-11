@@ -3,7 +3,7 @@ import electronUpdater from 'electron-updater'
 import type { ProgressInfo, UpdateDownloadedEvent, UpdateInfo } from 'electron-updater'
 import { loadDataApiConfig } from './data-loader.ts'
 import logger from './modules/logger.ts'
-import { FORK_UPDATE_NOTICE, IS_FORK_BUILD } from './fork-info.ts'
+import { FORK_RELEASES_URL, FORK_UPDATE_FEED_URL, IS_FORK_BUILD } from './fork-info.ts'
 import { allowMainWindowClose } from './modules/window-manager.ts'
 import {
   normalizeTrustedUpdateFeedUrl,
@@ -205,14 +205,43 @@ function broadcastUpdateState(): void {
 }
 
 function isRuntimeUpdateAllowed(): boolean {
-  if (IS_FORK_BUILD) {
-    return false
-  }
   return app.isPackaged || DEV_UPDATE_CHECK_ENABLED
 }
 
 function getRuntimeUpdateDisabledMessage(): string {
-  return IS_FORK_BUILD ? FORK_UPDATE_NOTICE : '开发模式已跳过自动更新'
+  return '开发模式已跳过自动更新'
+}
+
+// fork 构建：不读上游远端配置，固定用 fork 自己的 GitHub Release 作为更新源。
+function refreshForkUpdateConfig(options: RefreshOptions): UpdateActionResult {
+  if (!isRuntimeUpdateAllowed()) {
+    setUpdateState({
+      phase: 'disabled', autoUpdateEnabled: true, feedUrl: '', feedConfigured: false,
+      manualDownloadUrl: FORK_RELEASES_URL, message: getRuntimeUpdateDisabledMessage(),
+    })
+    return { success: true, data: getAppUpdateState() }
+  }
+
+  configureUpdateSignatureVerification()
+  if (configuredFeedUrl !== FORK_UPDATE_FEED_URL) {
+    configuredFeedUrl = FORK_UPDATE_FEED_URL
+    // 每次都是 releases/latest，找不到旧版 blockmap，直接整包下载。
+    autoUpdater.disableDifferentialDownload = true
+    autoUpdater.setFeedURL({ provider: 'generic', url: FORK_UPDATE_FEED_URL })
+    logger.info('[update] fork feed configured', { feedUrl: FORK_UPDATE_FEED_URL, reason: options.reason || 'refresh' })
+  }
+
+  const active = ['checking', 'available', 'downloading', 'downloaded', 'installing'].includes(updateState.phase)
+  setUpdateState({
+    phase: active ? updateState.phase : 'idle',
+    autoUpdateEnabled: true,
+    manualDownloadUrl: FORK_RELEASES_URL,
+    feedUrl: FORK_UPDATE_FEED_URL,
+    feedConfigured: true,
+    error: '',
+    message: active ? updateState.message : '自动更新待命',
+  })
+  return { success: true, data: getAppUpdateState() }
 }
 
 function normalizeFeedUrl(value: unknown): string {
@@ -584,6 +613,9 @@ export async function refreshAppUpdateConfig(options: RefreshOptions = {}): Prom
     })
     return { success: true, data: getAppUpdateState() }
   }
+  if (IS_FORK_BUILD) {
+    return refreshForkUpdateConfig(options)
+  }
   let config: any = null
 
   try {
@@ -657,7 +689,7 @@ export async function refreshAppUpdateConfig(options: RefreshOptions = {}): Prom
       downloaded: false,
       downloadDeferred: false,
       progress: null,
-      message: IS_FORK_BUILD ? FORK_UPDATE_NOTICE : (isDevRuntime ? '开发模式已跳过自动更新' : '自动更新不可用'),
+      message: isDevRuntime ? '开发模式已跳过自动更新' : '自动更新不可用',
     })
     return {
       success: true,
