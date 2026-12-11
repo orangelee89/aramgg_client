@@ -39,7 +39,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RefreshCw } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { electronAPI, hasElectronAPI } from '../native/electron-api.ts'
@@ -100,6 +100,13 @@ const statusText = (player) => {
   if (player.status === 'error') return t('teammateAnalysis.queryError')
   return t('teammateAnalysis.noGames')
 }
+
+// 面板常驻在英雄详情窗口里，进选人时 active 才变 true；不在这里重新拉取的话，
+// 挂载时的轮询早已因不可见而停止，选人时就再也不会查询。
+watch(visible, (now) => {
+  if (now) refresh().then(schedulePoll)
+  else clearTimeout(pollTimer)
+})
 
 onMounted(async () => {
   if (!hasElectronAPI()) return
