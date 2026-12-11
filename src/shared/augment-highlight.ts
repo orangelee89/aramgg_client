@@ -1,7 +1,8 @@
 // 海克斯三卡浮窗「高亮最优卡」的计算方式，用户在主界面控制台选择，主进程持久化。
-export type AugmentHighlightMode = 'pickRate' | 'winRate' | 'weighted'
+// fork：'live' = 对局自动计算，用实时决策对本局候选的评分；没有可用结果时退回胜率。
+export type AugmentHighlightMode = 'pickRate' | 'winRate' | 'weighted' | 'live'
 
-export const AUGMENT_HIGHLIGHT_MODES: readonly AugmentHighlightMode[] = ['pickRate', 'winRate', 'weighted']
+export const AUGMENT_HIGHLIGHT_MODES: readonly AugmentHighlightMode[] = ['pickRate', 'winRate', 'weighted', 'live']
 export const DEFAULT_AUGMENT_HIGHLIGHT_MODE: AugmentHighlightMode = 'winRate'
 export const AUGMENT_HIGHLIGHT_MODE_STORE_KEY = 'augments.highlightMode'
 

@@ -118,7 +118,8 @@ export const getLiveAdvisorBestAugmentId = (augments = [], session = null) => {
 export const getTopPickKey = (augments = [], mode = undefined) => {
   const highlightMode = normalizeAugmentHighlightMode(mode)
   let bestIndex = -1
-  if (highlightMode === 'winRate') {
+  // 'live' 没有可用的实时结果时由这里兜底，按胜率。
+  if (highlightMode === 'winRate' || highlightMode === 'live') {
     bestIndex = findBestIndexBy(augments, getFiniteWinRate)
   } else if (highlightMode === 'weighted') {
     bestIndex = findBestIndexBy(augments, getWeightedAugmentScore)

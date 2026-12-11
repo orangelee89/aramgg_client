@@ -7,6 +7,7 @@ import { mainNavigationMessages } from './main-navigation.ts'
 import { patchEvidenceMessages } from './patch-evidence.ts'
 import { teammateAnalysisMessages } from './teammate-analysis.ts'
 import { environmentCheckMessages } from './environment-check.ts'
+import { banmaSettingsMessages } from './banma-settings.ts'
 import { liveAdvisorMessages } from './live-advisor.ts'
 
 export const messages = {
@@ -18,6 +19,7 @@ export const messages = {
     matchDetail: matchDetailMessages['zh-CN'],
     teammateAnalysis: teammateAnalysisMessages['zh-CN'],
     environmentCheck: environmentCheckMessages['zh-CN'],
+    banmaSettings: banmaSettingsMessages['zh-CN'],
     liveAdvisor: liveAdvisorMessages['zh-CN'],
     common: {
       cancel: '取消',
@@ -158,11 +160,12 @@ export const messages = {
       benchNoCooldownDescription: '选人时在客户端「可使用的英雄」那排上方浮出一条换人条，点头像直接换成席位英雄，不用等冷却；英雄详情窗口的席位推荐里也能点「换」。会调用客户端选人接口，风险自负。',
       highlightModeTitle: '高亮计算方式',
       highlightModeDescription: '三张海克斯卡里高亮哪一张。',
-      highlightModes: { pickRate: '选取率', winRate: '胜率', weighted: '加权计算' },
+      highlightModes: { pickRate: '选取率', winRate: '胜率', weighted: '加权计算', live: '对局自动计算' },
       highlightModeHints: {
         pickRate: '按国服单英雄选取率排名，最常被选的高亮。',
         winRate: '按本英雄 × 该海克斯胜率，最高的高亮；三张都没有胜率时按选取率。',
         weighted: '胜率 × 0.6 + 选取率 × 0.2 + 场次权重 × 0.2，最高的高亮；三张都没有胜率时按选取率。',
+        live: '按实时决策对本局阵容、出装的评分，高亮最适合这一局的那张（钻石色框）；需要配置实时决策 Key，结果没回来前先按胜率。',
       },
     },
     inGameGuide: { title: '局内速查', core: '核心装备', firstLevels: '前 6 级', augments: '海克斯优先参考', note: '按住 Tab 查看，松开隐藏。按当前英雄常用路线推荐，请结合本局调整。' },
@@ -448,6 +451,7 @@ export const messages = {
     matchDetail: matchDetailMessages['en-US'],
     teammateAnalysis: teammateAnalysisMessages['en-US'],
     environmentCheck: environmentCheckMessages['en-US'],
+    banmaSettings: banmaSettingsMessages['en-US'],
     liveAdvisor: liveAdvisorMessages['en-US'],
     common: {
       cancel: 'Cancel', close: 'Close', current: 'Current', exit: 'Exit', hide: 'Hide', loading: 'Loading...', minimize: 'Minimize', refresh: 'Refresh', unknown: 'Unknown', unknownError: 'Unknown error',
@@ -464,8 +468,8 @@ export const messages = {
       hideDetailsTitle: 'Close champion details in game', hideDetailsDescription: 'Hide champion details when loading or entering a game. Disabling this immediately restores the current champion guide. Use the setting below to keep it on top.',
       alwaysOnTopTitle: 'Keep champion details on top', alwaysOnTopDescription: 'Keep champion details above other windows. Changes take effect immediately. The window still hides in game when the close-in-game setting is enabled.', topOverlayTitle: 'Show the top augment overlay', topOverlayDescription: 'Show three augment recommendations at the top of the screen when an augment choice is detected.', sidePanelTitle: 'Show the right recommendation panel', sidePanelDescription: 'Show augment and build recommendations on the right side of the game when an augment choice is detected.', postGameShareTitle: 'Automatically show the post-game poster', postGameShareDescription: 'Open the poster automatically after a match. When disabled, it remains available from the main window.', postGamePopupTitle: 'Show the post-game poster in a corner window', postGamePopupDescription: 'Show the poster in a small window at the bottom-right of the screen without bringing up the main window. When disabled, it opens inside the main window.', teammateAnalysisTitle: 'Teammate check', teammateAnalysisDescription: 'In champion select, look up teammates’ recent games in this mode and rank them. Shown only in the champion details window.', benchNoCooldownTitle: 'ARAM swap without cooldown', benchNoCooldownDescription: 'In champion select, a swap bar floats over the client bench; click a portrait to take that bench champion immediately. The Swap button in bench recommendations works too. Calls the client champ-select API; use at your own risk.',
       highlightModeTitle: 'Highlight method', highlightModeDescription: 'Which of the three augment cards gets highlighted.',
-      highlightModes: { pickRate: 'Pick rate', winRate: 'Win rate', weighted: 'Weighted' },
-      highlightModeHints: { pickRate: 'Highlights the most-picked card by CN per-champion pick-rate rank.', winRate: 'Highlights the card with the highest win rate for this champion; falls back to pick rate when none has a win rate.', weighted: 'Win rate × 0.6 + pick rate × 0.2 + games weight × 0.2; falls back to pick rate when none has a win rate.' },
+      highlightModes: { pickRate: 'Pick rate', winRate: 'Win rate', weighted: 'Weighted', live: 'Live match' },
+      highlightModeHints: { pickRate: 'Highlights the most-picked card by CN per-champion pick-rate rank.', winRate: 'Highlights the card with the highest win rate for this champion; falls back to pick rate when none has a win rate.', weighted: 'Win rate × 0.6 + pick rate × 0.2 + games weight × 0.2; falls back to pick rate when none has a win rate.', live: 'Uses the live advisor score for this match (diamond frame). Needs a live advisor key; uses win rate until the result arrives.' },
     },
     inGameGuide: { title: 'In-game quick guide', core: 'Core items', firstLevels: 'Levels 1–6', augments: 'Augments to look for', note: 'Hold Tab to view; release to hide. Common champion build; adapt it to your match.' },
     monitor: {
@@ -510,6 +514,7 @@ export const messages = {
     matchDetail: matchDetailMessages['zh-TW'],
     teammateAnalysis: teammateAnalysisMessages['zh-TW'],
     environmentCheck: environmentCheckMessages['zh-TW'],
+    banmaSettings: banmaSettingsMessages['zh-TW'],
     liveAdvisor: liveAdvisorMessages['zh-TW'],
     common: {
       cancel: '取消', close: '關閉', current: '目前', exit: '退出', hide: '隱藏', loading: '載入中...', minimize: '最小化', refresh: '重新整理', unknown: '未知', unknownError: '未知錯誤',
@@ -526,8 +531,8 @@ export const messages = {
       hideDetailsTitle: '進入遊戲時關閉英雄詳情頁', hideDetailsDescription: '載入或進入遊戲時自動隱藏英雄詳情；關閉後立即恢復目前英雄攻略，是否置頂由下方開關控制。',
       alwaysOnTopTitle: '英雄詳情強制置頂', alwaysOnTopDescription: '讓英雄詳情保持在其他視窗上方，切換後立即生效；開啟「進入遊戲時關閉英雄詳情頁」時仍會自動隱藏。', topOverlayTitle: '顯示頂部增幅裝置浮窗', topOverlayDescription: '辨識到增幅裝置選擇時，在螢幕頂部顯示三張推薦。', sidePanelTitle: '顯示右側推薦清單', sidePanelDescription: '辨識到增幅裝置選擇時，在遊戲右側顯示增幅裝置與出裝推薦清單。', postGameShareTitle: '自動顯示賽後海報', postGameShareDescription: '遊戲結束後自動開啟賽後海報；關閉後仍可在主頁面手動產生和查看。', postGamePopupTitle: '賽後海報彈在螢幕右下角', postGamePopupDescription: '以獨立小視窗顯示在螢幕右下角，不喚出助手主視窗；關閉後改為在主視窗內開啟。', teammateAnalysisTitle: '牛馬檢測器', teammateAnalysisDescription: '選角時查詢隊友本模式近期戰績，依綜合評分給出千里馬～純牛馬，只在英雄詳情視窗中顯示。', benchNoCooldownTitle: '大亂鬥無CD換英雄', benchNoCooldownDescription: '選角時在客戶端「可使用的英雄」那排上方浮出一條換人條，點頭像直接換成席位英雄，不用等冷卻；英雄詳情視窗的席位推薦中也能點「換」。會呼叫客戶端選角介面，風險自負。',
       highlightModeTitle: '高亮計算方式', highlightModeDescription: '三張增幅裝置卡中高亮哪一張。',
-      highlightModes: { pickRate: '選取率', winRate: '勝率', weighted: '加權計算' },
-      highlightModeHints: { pickRate: '依國服單英雄選取率排名，最常被選的高亮。', winRate: '依本英雄 × 該增幅裝置勝率，最高的高亮；三張都沒有勝率時依選取率。', weighted: '勝率 × 0.6 + 選取率 × 0.2 + 場次權重 × 0.2，最高的高亮；三張都沒有勝率時依選取率。' },
+      highlightModes: { pickRate: '選取率', winRate: '勝率', weighted: '加權計算', live: '對局自動計算' },
+      highlightModeHints: { pickRate: '依國服單英雄選取率排名，最常被選的高亮。', winRate: '依本英雄 × 該增幅裝置勝率，最高的高亮；三張都沒有勝率時依選取率。', weighted: '勝率 × 0.6 + 選取率 × 0.2 + 場次權重 × 0.2，最高的高亮；三張都沒有勝率時依選取率。', live: '依即時決策對本局陣容、出裝的評分，高亮最適合這一局的那張（鑽石色框）；需要設定即時決策 Key，結果回來前先依勝率。' },
     },
     inGameGuide: { title: '局內速查', core: '核心裝備', firstLevels: '前 6 級', augments: '海克斯優先參考', note: '按住 Tab 查看，放開隱藏。依目前英雄常用路線推薦，請配合本局調整。' },
     monitor: {

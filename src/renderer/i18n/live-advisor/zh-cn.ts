@@ -47,8 +47,6 @@ export const liveAdvisorZhCN = {
     noDecisions: '本局没有记录到成功的线上建议。', delete: '删除复盘', deleteFailed: '复盘删除失败',
   },
   inGame: {
-    deathPopup: '阵亡时自动弹出局内速查（复活后收起）',
-    inGameButton: '对局中在左上角显示分析按钮（点一下分析，按住拖动）',
     buttonTitle: '实时决策：点击立即分析，按住拖动',
     livePick: '实时推荐',
   },

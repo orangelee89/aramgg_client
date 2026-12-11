@@ -7,10 +7,11 @@ import {
 } from '../../src/shared/augment-highlight.ts'
 
 describe('augment highlight mode', () => {
-  it('accepts only the three supported modes', () => {
+  it('accepts only the supported modes', () => {
     expect(isAugmentHighlightMode('pickRate')).toBe(true)
     expect(isAugmentHighlightMode('winRate')).toBe(true)
     expect(isAugmentHighlightMode('weighted')).toBe(true)
+    expect(isAugmentHighlightMode('live')).toBe(true)
     expect(isAugmentHighlightMode('tier')).toBe(false)
     expect(isAugmentHighlightMode(1)).toBe(false)
   })

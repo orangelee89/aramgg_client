@@ -47,8 +47,6 @@ export const liveAdvisorZhTW = {
     noDecisions: '本局沒有記錄到成功的線上建議。', delete: '刪除回顧', deleteFailed: '無法刪除回顧',
   },
   inGame: {
-    deathPopup: '陣亡時自動彈出局內速查（復活後收起）',
-    inGameButton: '對局中在左上角顯示分析按鈕（點一下分析，按住拖動）',
     buttonTitle: '即時決策：點擊立即分析，按住拖動',
     livePick: '即時推薦',
   },

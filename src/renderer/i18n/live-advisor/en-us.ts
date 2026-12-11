@@ -47,8 +47,6 @@ export const liveAdvisorEnUS = {
     noDecisions: 'No successful online advice was recorded for this match.', delete: 'Delete review', deleteFailed: 'Could not delete the review',
   },
   inGame: {
-    deathPopup: 'Show the quick guide when you die (hides on respawn)',
-    inGameButton: 'Show an analyze button at the top-left in game (click to analyze, hold to drag)',
     buttonTitle: 'Live advice: click to analyze, hold to drag',
     livePick: 'LIVE PICK',
   },
