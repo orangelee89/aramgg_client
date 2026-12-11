@@ -36,6 +36,14 @@ describe('getLiveAdvisorBestAugmentId', () => {
       [{ id: 1344, totalScore: 20 }, { id: 1194, totalScore: 99 }, { id: 1323, totalScore: 50 }], 1194))).toBe(1323)
   })
 
+  it('handles four-card rounds the same way', () => {
+    const four = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }]
+    const scores = [{ id: 1, totalScore: 40 }, { id: 2, totalScore: 55 }, { id: 3, totalScore: 30 }, { id: 4, totalScore: 71 }]
+    expect(getLiveAdvisorBestAugmentId(four, session(scores, 4))).toBe(4)
+    // 只分析了其中三张的旧结果不能用在四张卡上
+    expect(getLiveAdvisorBestAugmentId(four, session(scores.slice(0, 3), 2))).toBeNull()
+  })
+
   it('falls back to win rate in live mode when no live result is usable', () => {
     const withRates = [{ id: 1, winRate: 0.4 }, { id: 2, winRate: 0.6 }, { id: 3, winRate: 0.5 }]
     expect(getTopPickKey(withRates, 'live')).toBe(2)
