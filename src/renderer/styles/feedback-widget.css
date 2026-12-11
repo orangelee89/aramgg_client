@@ -7,6 +7,11 @@
   --morph-slide: 40px;
   --morph-scale: 0.97;
   --morph-blur: 2px;
+  /* 自动收起：平时缩到窗口右缘只露出带图标的小头，悬停/键盘聚焦时滑出 */
+  --fab-peek: 30px;
+  --fab-edge-gap: 16px;
+  --fab-slide-dur: 240ms;
+  --fab-leave-delay: 300ms;
   position: absolute;
   right: 16px;
   bottom: 78px;
@@ -25,10 +30,26 @@
     width var(--morph-close-dur) var(--morph-close-ease),
     height var(--morph-close-dur) var(--morph-close-ease),
     border-radius var(--morph-close-dur) var(--morph-close-ease),
-    box-shadow var(--morph-close-dur) var(--morph-close-ease);
+    box-shadow var(--morph-close-dur) var(--morph-close-ease),
+    transform var(--fab-slide-dur) var(--morph-close-ease) var(--fab-leave-delay);
+}
+
+@media (hover: hover) {
+  /* 收起：整体右移，只在窗口内保留 --fab-peek 宽的小头（仍可悬停/点击） */
+  .feedback-morph:not([data-open='true']) {
+    transform: translateX(calc(128px + var(--fab-edge-gap) - var(--fab-peek)));
+  }
+
+  /* 弹出时贴住窗口右缘，保证鼠标停在最右侧时仍压在按钮上，不会来回抖动 */
+  .feedback-morph:not([data-open='true']):hover,
+  .feedback-morph:not([data-open='true']):has(.feedback-morph-trigger:focus-visible) {
+    transform: translateX(var(--fab-edge-gap));
+    transition-delay: 0s;
+  }
 }
 
 .feedback-morph[data-open='true'] {
+  transform: none;
   width: min(396px, calc(100% - 24px));
   height: min(610px, calc(100% - 96px));
   border-color: rgba(226, 195, 132, 0.34);
@@ -38,7 +59,8 @@
     width var(--morph-open-dur) var(--morph-ease),
     height var(--morph-open-dur) var(--morph-ease),
     border-radius var(--morph-open-dur) var(--morph-ease),
-    box-shadow var(--morph-open-dur) var(--morph-ease);
+    box-shadow var(--morph-open-dur) var(--morph-ease),
+    transform var(--morph-open-dur) var(--morph-close-ease);
 }
 
 .feedback-morph-trigger {
@@ -49,9 +71,10 @@
   height: 44px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  /* 图标固定在左端，收起后露出的小头里仍能看到图标 */
+  justify-content: flex-start;
   gap: 8px;
-  padding: 0 16px 0 14px;
+  padding: 0 14px 0 8px;
   color: #091014;
   background: linear-gradient(145deg, #f1d4a8, #b98a52);
   border: 0;
@@ -68,6 +91,8 @@
 }
 
 .feedback-trigger-label {
+  flex: 1 1 auto;
+  min-width: 0;
   position: relative;
   z-index: 1;
   line-height: 1;
