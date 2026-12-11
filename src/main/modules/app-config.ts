@@ -1108,6 +1108,9 @@ function logLolGameStatus(status, phase) {
     }
 }
 
+const NONE_RECONCILE_INTERVAL_MS = 3000
+let lastNoneReconcileAt = 0
+
 async function reconcileAutoScreenshotWithLolWindow(phase) {
     const status = await getLolGameStatus()
     logLolGameStatus(status, phase)
@@ -1316,7 +1319,12 @@ async function initGameFlowMonitor() {
                 }
                 await startAutoScreenshotForGame('LCU phase InProgress')
             } else if (phase === 'None') {
-                await reconcileAutoScreenshotWithLolWindow(phase)
+                // fork：None 阶段的「游戏其实开着」兜底检查每 3 秒一次就够，不必跟着 1 秒轮询每次起 tasklist。
+                const now = Date.now()
+                if (now - lastNoneReconcileAt >= NONE_RECONCILE_INTERVAL_MS) {
+                    lastNoneReconcileAt = now
+                    await reconcileAutoScreenshotWithLolWindow(phase)
+                }
             } else if (phase) {
                 stopAutoScreenshotForGame(`LCU phase ${phase}`)
             }
