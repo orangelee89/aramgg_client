@@ -10,7 +10,7 @@ import type { ItemCombatStats, LocalAdvisorStaticData } from '../../src/main/ser
 
 const item = (partial: Partial<ItemCombatStats>): ItemCombatStats => ({
   armor: 0, magicResist: 0, health: 0, attackDamage: 0, abilityPower: 0,
-  armorPenPercent: 0, magicPenPercent: 0, lethality: 0, magicPenFlat: 0, goldTotal: 3000, tags: [],
+  armorPenPercent: 0, magicPenPercent: 0, lethality: 0, magicPenFlat: 0, critChance: 0, attackSpeed: 0, goldTotal: 3000, tags: [],
   ...partial,
 })
 const champion = (tags: string[], armor = 30) => ({
@@ -226,5 +226,123 @@ describe('本地推荐：按对面阵容出装', () => {
     const items = computeLocalAdvice(input).itemRecommendation?.nextItems ?? []
     expect(items).toHaveLength(3)
     for (const entry of items) expect(entry.reasons.length).toBeGreaterThan(0)
+  })
+})
+
+// 海克斯用真实 ID（特征表按真实 ID 写）：纯粹主义者 - 术师 2018、鼓声暴起 低音轰鸣 3078、踢踏舞 1081、
+// 巫师式思考 1097、升级：无尽之刃 1336、灵魂虹吸 1077、坦克引擎 1353。
+const INFINITY_EDGE = 3031
+function augmentInput(options: {
+  owned: number[]
+  candidates: number[]
+  ownedItems?: number[]
+  itemPool?: number[]
+  advantage?: 'ahead' | 'even' | 'behind'
+}): LocalAdvisorInput {
+  const base = makeInput({
+    me: ME_AD,
+    enemies: [TANK_A, TANK_B, SQUISHY, AD_ENEMY, AP_ENEMY].map((championId) => ({ championId })),
+    candidates: options.itemPool ?? [PLAIN_AD_ITEM],
+  })
+  const request = base.snapshot.request as any
+  request.myAugments = options.owned
+  request.candidateAugments = options.candidates
+  request.gameState = { advantage: options.advantage ?? 'even' }
+  ;(base.snapshot.combat as any).me.itemIds = options.ownedItems ?? []
+  const names: Record<number, string> = {
+    2018: '纯粹主义者 - 术师', 3078: '鼓声暴起 低音轰鸣', 1081: '踢踏舞', 1097: '巫师式思考',
+    1336: '升级：无尽之刃', 1077: '灵魂虹吸', 1353: '坦克引擎',
+  }
+  // 所有海克斯胜率、场次一样，排名差异只能来自联动。
+  base.augments = Object.fromEntries([...options.owned, ...options.candidates].map((id) => [id, {
+    name: names[id] ?? String(id), rarity: '1', iconUrl: null, winRate: 0.52, pickRate: 0.2, games: 3000, tier: 3, rank: 10,
+  }]))
+  base.itemMeta[INFINITY_EDGE] = { name: '无尽之刃', iconUrl: null, priceTotal: 3500, from: [], categories: [] }
+  return { ...base, mode: 'both' }
+}
+const augmentOf = (input: LocalAdvisorInput, id: number) => {
+  const found = computeLocalAdvice(input).augmentRecommendation?.candidates.find((entry) => entry.id === id)
+  if (!found) throw new Error(`augment ${id} missing`)
+  return found
+}
+
+describe('本地推荐：海克斯联动', () => {
+  it('已有纯粹主义者（技能放得更勤）时，低音轰鸣比同胜率的普通海克斯分高并说明原因', () => {
+    const input = augmentInput({ owned: [2018], candidates: [3078, 1097] })
+    const bass = augmentOf(input, 3078)
+    expect(bass.totalScore).toBeGreaterThan(augmentOf(input, 1097).totalScore + 3)
+    expect(bass.reasons[0]).toContain('纯粹主义者')
+    expect(computeLocalAdvice(input).augmentRecommendation?.bestId).toBe(3078)
+    // 没有纯粹主义者时两者同分
+    const plain = augmentInput({ owned: [], candidates: [3078, 1097] })
+    expect(augmentOf(plain, 3078).totalScore).toBeCloseTo(augmentOf(plain, 1097).totalScore)
+  })
+
+  it('依赖攻速的海克斯和「攻速全转成急速」冲突，扣分并给出提醒', () => {
+    const input = augmentInput({ owned: [2018], candidates: [1081, 1097] })
+    const tap = augmentOf(input, 1081)
+    expect(tap.totalScore).toBeLessThan(augmentOf(input, 1097).totalScore)
+    expect(tap.warnings.join('')).toContain('冲突')
+  })
+
+  it('装备已有暴击时，吃暴击的海克斯加分', () => {
+    const critItem = 8010
+    staticData.items[critItem] = item({ attackDamage: 60, critChance: 0.25 })
+    const withCrit = augmentInput({ owned: [], candidates: [1077, 1097], ownedItems: [critItem] })
+    const without = augmentInput({ owned: [], candidates: [1077, 1097] })
+    expect(augmentOf(withCrit, 1077).totalScore).toBeGreaterThan(augmentOf(without, 1077).totalScore)
+  })
+
+  it('升级类海克斯：这英雄常出那件装备才加分，不出就扣分并提醒', () => {
+    const usual = augmentInput({ owned: [], candidates: [1336, 1097], itemPool: [INFINITY_EDGE, PLAIN_AD_ITEM] })
+    const never = augmentInput({ owned: [], candidates: [1336, 1097], itemPool: [PLAIN_AD_ITEM] })
+    expect(augmentOf(usual, 1336).totalScore).toBeGreaterThan(augmentOf(never, 1336).totalScore + 8)
+    expect(augmentOf(never, 1336).warnings.join('')).toContain('一般不出')
+  })
+
+  it('靠击杀叠层的海克斯：优势加分，劣势扣分', () => {
+    const ahead = augmentOf(augmentInput({ owned: [], candidates: [1353], advantage: 'ahead' }), 1353)
+    const behind = augmentOf(augmentInput({ owned: [], candidates: [1353], advantage: 'behind' }), 1353)
+    expect(ahead.totalScore).toBeGreaterThan(behind.totalScore + 6)
+  })
+})
+
+describe('本地推荐：升级海克斯绑定的装备', () => {
+  const INFINITY: ItemCombatStats = item({ attackDamage: 75, critChance: 0.25 })
+  const squishies = [SQUISHY, SQUISHY, AP_ENEMY, AP_ENEMY, AD_ENEMY].map((championId) => ({ championId }))
+  const fortress = [
+    { championId: TANK_A, itemIds: [BIG_ARMOR, BIG_ARMOR, ARMOR_ITEM] },
+    { championId: TANK_B, itemIds: [BIG_ARMOR, BIG_ARMOR, ARMOR_ITEM] },
+    { championId: TANK_A, itemIds: [BIG_ARMOR, ARMOR_ITEM] },
+    { championId: TANK_B, itemIds: [BIG_ARMOR, ARMOR_ITEM] },
+    { championId: AD_ENEMY, itemIds: [ARMOR_ITEM] },
+  ]
+  const withUpgrade = (enemies: Array<{ championId: number; itemIds?: number[] }>) => {
+    staticData.items[INFINITY_EDGE] = INFINITY
+    const input = makeInput({ me: ME_AD, enemies, candidates: [PEN_ITEM, PLAIN_AD_ITEM, INFINITY_EDGE] })
+    ;(input.snapshot.request as any).myAugments = [1336]
+    input.augments = { 1336: { name: '升级：无尽之刃', rarity: '1', iconUrl: null, winRate: 0.55, pickRate: 0.3, games: 3000, tier: 3, rank: 5 } }
+    return computeLocalAdvice(input).itemRecommendation?.nextItems ?? []
+  }
+
+  it('拿了「升级：无尽之刃」后，一般阵容下无尽排第一并说明原因', () => {
+    const items = withUpgrade(squishies)
+    expect(items[0].id).toBe(INFINITY_EDGE)
+    expect(items[0].reasons[0]).toContain('升级：无尽之刃')
+  })
+
+  it('对面护甲极高时，大穿甲排到无尽前面', () => {
+    const items = withUpgrade(fortress)
+    expect(items[0].id).toBe(PEN_ITEM)
+    expect(items.findIndex((entry) => entry.id === INFINITY_EDGE)).toBe(1)
+  })
+
+  it('绑定的装备不在本英雄常用出装里，也会进推荐', () => {
+    staticData.items[INFINITY_EDGE] = INFINITY
+    const input = makeInput({ me: ME_AD, enemies: squishies, candidates: [PLAIN_AD_ITEM] })
+    ;(input.snapshot.request as any).myAugments = [1336]
+    input.itemMeta[INFINITY_EDGE] = { name: '无尽之刃', iconUrl: null, priceTotal: 3500, from: [], categories: [] }
+    const items = computeLocalAdvice(input).itemRecommendation?.nextItems ?? []
+    expect(items.some((entry) => entry.id === INFINITY_EDGE)).toBe(true)
   })
 })

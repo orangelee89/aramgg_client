@@ -27,10 +27,11 @@ import {
   statAtLevel,
   type Penetration,
 } from './combat-math.ts'
+import { AUGMENT_FEATURES, type AugmentTag } from './augment-features.ts'
 import { CHAMPION_PHYSICAL_SHARE } from './champion-damage-profile.ts'
 import { FALLBACK_CHAMPION_STATS, type ItemCombatStats, type LocalAdvisorStaticData } from './static-data.ts'
 
-export const LOCAL_ADVISOR_ENGINE_VERSION = 'banma-local-2'
+export const LOCAL_ADVISOR_ENGINE_VERSION = 'banma-local-3'
 
 export type LocalAdvisorLocale = 'zh-CN' | 'zh-TW' | 'en-US'
 export type DamageType = LiveAdvisorResponse['champion']['damageType']
@@ -100,7 +101,7 @@ const MERCURY_TREADS = 3111
 const PLATED_STEELCAPS = 3047
 const EMPTY_ITEM: ItemCombatStats = {
   armor: 0, magicResist: 0, health: 0, attackDamage: 0, abilityPower: 0,
-  armorPenPercent: 0, magicPenPercent: 0, lethality: 0, magicPenFlat: 0, goldTotal: 0, tags: [],
+  armorPenPercent: 0, magicPenPercent: 0, lethality: 0, magicPenFlat: 0, critChance: 0, attackSpeed: 0, goldTotal: 0, tags: [],
 }
 
 const TEXT = {
@@ -127,6 +128,22 @@ const TEXT = {
     augmentLowSample: '样本偏少（{games} 场），仅供参考',
     augmentNoData: '本英雄没有这个海克斯的统计',
     augmentTrio: '和已选海克斯能凑成高胜率组合（{wr}%，{games} 场）',
+    synergyUses: '你已有「{owned}」（{tag}），「{name}」正好靠这个生效',
+    synergyFeeds: '「{name}」带来{tag}，能强化你已有的「{owned}」',
+    synergyItems: '你的装备已经有{tag}，「{name}」能直接吃到',
+    conflict: '和你已有的「{owned}」冲突：{tag}对不上',
+    survivalAugment: '你这局阵亡偏多，这个能补生存',
+    snowballAhead: '你方优势，靠击杀叠层的效果更容易滚起来',
+    snowballBehind: '你方劣势，靠击杀叠层的效果不容易叠起来',
+    upgradeOwned: '你已经有{item}，拿了立刻生效',
+    upgradePool: '这英雄常出{item}，能用上',
+    upgradeMiss: '这英雄一般不出{item}，拿了可能用不上',
+    itemUpgrade: '你拿了「{augment}」，做出这件才生效，优先做',
+    tags: {
+      cast: '技能放得更勤', as: '攻击速度', onhit: '攻击特效', crit: '暴击', ap: '法术强度', ad: '攻击力', hp: '生命值',
+      resist: '双抗', heal: '回复', shield: '护盾', surv: '保命', ms: '移动速度', cc: '控制', burn: '灼烧', dash: '位移',
+      ult: '大招', kill: '击杀', support: '治疗/护盾队友', range: '攻击距离', pen: '穿透', item: '装备效果', pet: '召唤物', snow: '雪球',
+    },
   },
   'zh-TW': {
     core: '本英雄常用核心裝（勝率 {wr}%）',
@@ -151,6 +168,22 @@ const TEXT = {
     augmentLowSample: '樣本偏少（{games} 場），僅供參考',
     augmentNoData: '本英雄沒有這個增幅裝置的統計',
     augmentTrio: '和已選增幅裝置能湊成高勝率組合（{wr}%，{games} 場）',
+    synergyUses: '你已有「{owned}」（{tag}），「{name}」正好靠這個生效',
+    synergyFeeds: '「{name}」帶來{tag}，能強化你已有的「{owned}」',
+    synergyItems: '你的裝備已經有{tag}，「{name}」能直接吃到',
+    conflict: '和你已有的「{owned}」衝突：{tag}對不上',
+    survivalAugment: '你這局陣亡偏多，這個能補生存',
+    snowballAhead: '你方優勢，靠擊殺疊層的效果更容易滾起來',
+    snowballBehind: '你方劣勢，靠擊殺疊層的效果不容易疊起來',
+    upgradeOwned: '你已經有{item}，拿了立刻生效',
+    upgradePool: '這英雄常出{item}，能用上',
+    upgradeMiss: '這英雄一般不出{item}，拿了可能用不上',
+    itemUpgrade: '你拿了「{augment}」，做出這件才生效，優先做',
+    tags: {
+      cast: '技能放得更勤', as: '攻擊速度', onhit: '攻擊特效', crit: '暴擊', ap: '魔法攻擊', ad: '物理攻擊', hp: '生命值',
+      resist: '雙防', heal: '回復', shield: '護盾', surv: '保命', ms: '跑速', cc: '控場', burn: '灼燒', dash: '位移',
+      ult: '大絕', kill: '擊殺', support: '治療/護盾隊友', range: '攻擊距離', pen: '穿透', item: '裝備效果', pet: '召喚物', snow: '雪球',
+    },
   },
   'en-US': {
     core: 'Core item for this champion ({wr}% win rate)',
@@ -175,6 +208,22 @@ const TEXT = {
     augmentLowSample: 'Small sample ({games} games); treat as a hint',
     augmentNoData: 'No stats for this augment on this champion',
     augmentTrio: 'Completes a high win-rate combo with your augments ({wr}%, {games} games)',
+    synergyUses: 'You have "{owned}" ({tag}); "{name}" works off exactly that',
+    synergyFeeds: '"{name}" adds {tag}, which strengthens your "{owned}"',
+    synergyItems: 'Your items already give {tag}; "{name}" benefits directly',
+    conflict: 'Conflicts with your "{owned}": {tag} does not line up',
+    survivalAugment: 'You are dying a lot this game; this adds survivability',
+    snowballAhead: 'Your team is ahead; takedown-stacking effects snowball more easily',
+    snowballBehind: 'Your team is behind; takedown-stacking effects are hard to stack',
+    upgradeOwned: 'You already own {item}; this works immediately',
+    upgradePool: 'This champion often builds {item}',
+    upgradeMiss: 'This champion rarely builds {item}; it may go unused',
+    itemUpgrade: 'You took "{augment}"; it only works once this is built, so prioritise it',
+    tags: {
+      cast: 'more frequent casts', as: 'attack speed', onhit: 'on-hit effects', crit: 'crit', ap: 'ability power', ad: 'attack damage', hp: 'health',
+      resist: 'resistances', heal: 'healing', shield: 'shields', surv: 'survivability', ms: 'move speed', cc: 'crowd control', burn: 'burn', dash: 'dashes',
+      ult: 'ultimate', kill: 'takedowns', support: 'ally heals/shields', range: 'attack range', pen: 'penetration', item: 'item effects', pet: 'summons', snow: 'snowball',
+    },
   },
 } as const
 
@@ -421,8 +470,21 @@ function scoreItems(
   const neutralEhp = effectiveHealth(myHealth, myArmor, myMagicResist, 0.5)
   const typical = typicalResists(enemies)
 
+  // 已选海克斯绑定的装备（「升级：无尽之刃」→ 无尽之刃）：没做出来就不生效，所以要优先做。
+  const upgradeTargets = new Map<number, string>()
+  for (const augmentId of input.snapshot.request.myAugments ?? []) {
+    for (const itemId of AUGMENT_FEATURES[augmentId]?.items ?? []) {
+      if (!owned.has(itemId)) upgradeTargets.set(itemId, input.augments[augmentId]?.name ?? String(augmentId))
+    }
+  }
+  // 绑定的装备即使不在本英雄的常用出装里，也要进候选。
+  const candidates = [...input.itemStats]
+  for (const itemId of upgradeTargets.keys()) {
+    if (!candidates.some((stat) => stat.id === itemId)) candidates.push({ id: itemId, games: null, winRate: null, pickRate: null, core: false })
+  }
+
   const scored: LiveAdvisorNextItem[] = []
-  for (const stat of input.itemStats) {
+  for (const stat of candidates) {
     const meta = input.itemMeta[stat.id]
     if (!meta || owned.has(stat.id) || BOOT_IDS.has(stat.id) || meta.categories.includes('Boots')) continue
     const combat = itemCombat(staticData, stat.id)
@@ -510,6 +572,13 @@ function scoreItems(
     }
 
     score += matchup
+    const upgradeFor = upgradeTargets.get(stat.id)
+    if (upgradeFor) {
+      // 固定加分：对面抗性极高时，穿透装的针对分仍然可以超过它。
+      score += 14
+      reasons.unshift(fill(text.itemUpgrade, { augment: upgradeFor }))
+      tags.push('augment_upgrade')
+    }
     const priceTotal = meta.priceTotal ?? (combat.goldTotal || null)
     let componentTip: LiveAdvisorNextItem['componentTip']
     if (gold != null && priceTotal != null) {
@@ -527,7 +596,7 @@ function scoreItems(
         }
       }
     }
-    const priority: LiveAdvisorNextItem['priority'] = matchup >= 14 ? 'urgent_counter' : matchup >= 7 ? 'counter' : stat.core ? 'core' : 'situational'
+    const priority: LiveAdvisorNextItem['priority'] = matchup >= 14 ? 'urgent_counter' : matchup >= 7 ? 'counter' : stat.core || upgradeFor ? 'core' : 'situational'
     scored.push({
       id: stat.id, name: meta.name, iconUrl: meta.iconUrl, priceTotal,
       priority, score: round1(clamp(score, 0, 100)), tags, reasons: reasons.slice(0, 4),
@@ -555,7 +624,120 @@ function scoreItems(
   return { nextItems: scored.slice(0, clamp(input.maxNextItems ?? 3, 1, 8)), boots }
 }
 
-function scoreAugments(input: LocalAdvisorInput): NonNullable<LiveAdvisorResponse['augmentRecommendation']> | undefined {
+const SURVIVAL_TAGS: AugmentTag[] = ['hp', 'resist', 'shield', 'heal', 'surv']
+// 联动分：泛用属性（技能频率、法强、攻击力、移速）分低，专门的机制（暴击、攻击特效、护盾……）分高。
+const tagWeight = (tag: AugmentTag) => (tag === 'cast' ? 4 : tag === 'ap' || tag === 'ad' || tag === 'ms' ? 3 : 6)
+
+/** 我身上的装备已经提供了哪些特征。 */
+function itemProvidedTags(staticData: LocalAdvisorStaticData | null, itemIds: number[]): Set<AugmentTag> {
+  const total = { crit: 0, as: 0, ap: 0, ad: 0, hp: 0, resist: 0 }
+  for (const id of itemIds) {
+    const stats = itemCombat(staticData, id)
+    total.crit += stats.critChance ?? 0
+    total.as += stats.attackSpeed ?? 0
+    total.ap += stats.abilityPower
+    total.ad += stats.attackDamage
+    total.hp += stats.health
+    total.resist += stats.armor + stats.magicResist
+  }
+  const provided = new Set<AugmentTag>()
+  if (total.crit >= 0.25) provided.add('crit')
+  if (total.as >= 0.3) provided.add('as')
+  if (total.ap >= 120) provided.add('ap')
+  if (total.ad >= 80) provided.add('ad')
+  if (total.hp >= 600) provided.add('hp')
+  if (total.resist >= 80) provided.add('resist')
+  return provided
+}
+
+/**
+ * 候选海克斯和「我已经有的东西」搭不搭：
+ *   · 它靠的东西我已有的海克斯/装备正好提供 → 加分；
+ *   · 它带来的东西正好是我已有海克斯需要的 → 加分；
+ *   · 一方会把另一方依赖的属性转化掉 → 扣分；
+ *   · 绑定装备的（升级类）：已有或常出 → 加分，这英雄不出 → 扣分；
+ *   · 这局死得多 → 保命类加分；优势/劣势 → 靠击杀叠层的加/减分。
+ */
+function augmentFit(
+  id: number,
+  input: LocalAdvisorInput,
+  context: { stanceShifted: boolean; ownedItems: number[] },
+): { synergy: number; adjustment: number; reasons: string[]; warnings: string[] } {
+  const text = TEXT[input.locale]
+  const candidate = AUGMENT_FEATURES[id]
+  const result = { synergy: 0, adjustment: 0, reasons: [] as string[], warnings: [] as string[] }
+  if (!candidate) return result
+  const name = input.augments[id]?.name ?? String(id)
+  const tagName = (tag: AugmentTag) => text.tags[tag]
+
+  for (const ownedId of input.snapshot.request.myAugments ?? []) {
+    const owned = AUGMENT_FEATURES[ownedId]
+    if (!owned || ownedId === id) continue
+    const ownedName = input.augments[ownedId]?.name ?? String(ownedId)
+    const clash = (candidate.removes ?? []).find((tag) => owned.wants.includes(tag))
+      ?? (owned.removes ?? []).find((tag) => candidate.wants.includes(tag))
+    if (clash) {
+      result.synergy -= 8
+      result.warnings.push(fill(text.conflict, { owned: ownedName, tag: tagName(clash) }))
+    }
+    for (const tag of candidate.wants) {
+      if (!owned.gives.includes(tag) || tag === clash) continue
+      result.synergy += tagWeight(tag)
+      result.reasons.push(fill(text.synergyUses, { owned: ownedName, tag: tagName(tag), name }))
+    }
+    for (const tag of candidate.gives) {
+      if (!owned.wants.includes(tag) || tag === clash) continue
+      result.synergy += tagWeight(tag) * 0.8
+      result.reasons.push(fill(text.synergyFeeds, { owned: ownedName, tag: tagName(tag), name }))
+    }
+  }
+
+  const fromItems = itemProvidedTags(input.staticData, context.ownedItems)
+  let itemPoints = 0
+  for (const tag of candidate.wants) {
+    if (!fromItems.has(tag)) continue
+    itemPoints += 4
+    result.reasons.push(fill(text.synergyItems, { tag: tagName(tag), name }))
+  }
+  result.synergy += Math.min(itemPoints, 6)
+  result.synergy = clamp(result.synergy, -12, 16)
+
+  if (candidate.items?.length) {
+    const itemName = (itemId: number) => input.itemMeta[itemId]?.name ?? String(itemId)
+    const have = candidate.items.filter((itemId) => context.ownedItems.includes(itemId))
+    const usual = candidate.items.filter((itemId) => input.itemStats.some((stat) => stat.id === itemId))
+    const reachable = candidate.itemsAll
+      ? candidate.items.every((itemId) => have.includes(itemId) || usual.includes(itemId))
+      : have.length + usual.length > 0
+    if (!reachable) {
+      result.adjustment -= 10
+      result.warnings.push(fill(text.upgradeMiss, { item: candidate.items.map(itemName).join(' / ') }))
+    } else if (have.length) {
+      result.adjustment += candidate.itemsAll && have.length < candidate.items.length ? 5 : 10
+      result.reasons.unshift(fill(text.upgradeOwned, { item: have.map(itemName).join(' / ') }))
+    } else {
+      const pickRate = Math.max(...usual.map((itemId) => input.itemStats.find((stat) => stat.id === itemId)?.pickRate ?? 0))
+      result.adjustment += 2 + clamp(pickRate, 0, 0.6) * 10
+      result.reasons.unshift(fill(text.upgradePool, { item: usual.map(itemName).join(' / ') }))
+    }
+  }
+
+  if (context.stanceShifted && candidate.gives.some((tag) => SURVIVAL_TAGS.includes(tag))) {
+    result.adjustment += 5
+    result.reasons.push(text.survivalAugment)
+  }
+  if (candidate.wants.includes('kill')) {
+    const advantage = input.snapshot.request.gameState?.advantage
+    if (advantage === 'ahead') { result.adjustment += 4; result.reasons.push(text.snowballAhead) }
+    else if (advantage === 'behind') { result.adjustment -= 4; result.warnings.push(text.snowballBehind) }
+  }
+  return result
+}
+
+function scoreAugments(
+  input: LocalAdvisorInput,
+  context: { stanceShifted: boolean; ownedItems: number[] },
+): NonNullable<LiveAdvisorResponse['augmentRecommendation']> | undefined {
   const candidates = input.snapshot.request.candidateAugments ?? []
   if (!candidates.length) return undefined
   const text = TEXT[input.locale]
@@ -591,15 +773,20 @@ function scoreAugments(input: LocalAdvisorInput): NonNullable<LiveAdvisorRespons
       })
       if (bonus >= 2) reasons.push(fill(text.augmentTrio, { wr: percent(trio.winRate), games: trio.games ?? 0 }))
     }
+    // 海克斯之间、海克斯和装备之间的联动（按特征表判断），理由放在胜率前面。
+    const fit = augmentFit(id, input, context)
+    synergy = clamp(synergy + fit.synergy, -12, 24)
+    reasons.unshift(...fit.reasons)
+    warnings.unshift(...fit.warnings)
     return {
       found, id, name: stat?.name ?? String(id), rarity: stat?.rarity ?? null, iconUrl: stat?.iconUrl ?? null,
-      totalScore: round1(clamp(baseline + synergy, 0, 100)),
+      totalScore: round1(clamp(baseline + synergy + fit.adjustment, 0, 100)),
       verdict: 'unknown' as LiveAdvisorAugmentCandidate['verdict'],
       stats: stat ? {
         rank: stat.rank, tier: stat.tier,
         winRatePercent: stat.winRate != null ? percent(stat.winRate) : null, games: stat.games,
       } : null,
-      breakdown: { baseline: round1(baseline), synergyWithOwned: round1(synergy), matchupAdjustment: 0 },
+      breakdown: { baseline: round1(baseline), synergyWithOwned: round1(synergy), matchupAdjustment: round1(fit.adjustment) },
       matchedTrios: matchedTrios.slice(0, 3),
       reasons: [...new Set(reasons)].slice(0, 3),
       warnings,
@@ -643,7 +830,8 @@ export function computeLocalAdvice(input: LocalAdvisorInput): LiveAdvisorRespons
     : 0.5
 
   const items = mode === 'augments' ? null : scoreItems(input, enemies, enemyProfile, damageType)
-  const augments = mode === 'items' ? undefined : scoreAugments(input)
+  const stance = survivalStance(damageType, input.champion.roles, combat?.me.deaths ?? null, combat?.allyAverageDeaths ?? null)
+  const augments = mode === 'items' ? undefined : scoreAugments(input, { stanceShifted: stance.shifted, ownedItems: ownItems })
   const hasStatic = Boolean(input.staticData)
   const confidence: LiveAdvisorResponse['meta']['confidence'] =
     hasStatic && combat?.enemies.length ? 'high' : hasStatic || combat?.enemies.length ? 'medium' : 'low'

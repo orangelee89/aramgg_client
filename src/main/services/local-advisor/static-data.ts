@@ -27,6 +27,9 @@ export interface ItemCombatStats {
   magicPenPercent: number
   lethality: number
   magicPenFlat: number
+  /** 暴击几率 0~1、攻击速度加成 0~1（旧缓存里可能没有） */
+  critChance?: number
+  attackSpeed?: number
   goldTotal: number
   tags: string[]
 }
@@ -40,6 +43,8 @@ export interface LocalAdvisorStaticData {
 const DDRAGON = 'https://ddragon.leagueoflegends.com'
 const REFRESH_INTERVAL_MS = 12 * 60 * 60 * 1000
 const FETCH_TIMEOUT_MS = 8000
+// 字段有增减时换文件名，旧缓存自动作废。
+const CACHE_FILE = 'static-v2.json'
 
 /** 没有 Data Dragon 数据时用的近似值（接近全英雄中位数）。 */
 export const FALLBACK_CHAMPION_STATS: ChampionBaseStats = {
@@ -92,6 +97,8 @@ export function parseDataDragon(version: string, championJson: any, itemJson: an
       health: number(stats.FlatHPPoolMod),
       attackDamage: number(stats.FlatPhysicalDamageMod),
       abilityPower: number(stats.FlatMagicDamageMod),
+      critChance: number(stats.FlatCritChanceMod),
+      attackSpeed: number(stats.PercentAttackSpeedMod),
       ...parsePenetration(String(entry.description ?? '')),
       goldTotal: number(entry.gold?.total),
       tags: Array.isArray(entry.tags) ? entry.tags.map(String) : [],
@@ -120,7 +127,7 @@ async function readDiskCache(): Promise<LocalAdvisorStaticData | null> {
   try {
     const dir = cacheDirResolver()
     if (!dir) return null
-    const parsed = JSON.parse(await readFile(path.join(dir, 'static-v1.json'), 'utf8'))
+    const parsed = JSON.parse(await readFile(path.join(dir, CACHE_FILE), 'utf8'))
     return parsed && typeof parsed.version === 'string' && parsed.champions && parsed.items ? parsed : null
   } catch {
     return null
@@ -144,7 +151,7 @@ async function refresh(): Promise<void> {
   const dir = cacheDirResolver()
   if (dir) {
     await mkdir(dir, { recursive: true })
-    await writeFile(path.join(dir, 'static-v1.json'), JSON.stringify(data), 'utf8')
+    await writeFile(path.join(dir, CACHE_FILE), JSON.stringify(data), 'utf8')
   }
   logger.info('[local-advisor] static data refreshed', {
     version, champions: Object.keys(data.champions).length, items: Object.keys(data.items).length,
