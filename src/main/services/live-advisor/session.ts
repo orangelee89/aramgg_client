@@ -8,6 +8,7 @@ import type {
   LiveAdvisorSessionUpdate,
   LiveAdvisorTrigger,
 } from '../../../shared/live-advisor-types.ts'
+import { AUGMENT_HIGHLIGHT_MODE_STORE_KEY } from '../../../shared/augment-highlight.ts'
 import { getDataLocale } from '../../data-loader.ts'
 import autoScreenshotService from '../../auto-screenshot-service.ts'
 import store from '../../modules/app-store.ts'
@@ -29,6 +30,9 @@ import { readLiveAdvisorPlayer } from './live-snapshot.ts'
 import { analyzeLiveMatch, collectLiveAdvisorSnapshot, hasLiveAdvisorApiKey } from './service.ts'
 
 const POLL_MS = 2000
+/** fork：重随后等候选稳定多久再自动重新分析。 */
+export const REROLL_SETTLE_MS = 1500
+const shouldReanalyzeOnReroll = () => store.get(AUGMENT_HIGHLIGHT_MODE_STORE_KEY) === 'live'
 const RECAP_KEY = 'liveAdvisor.lastRecap'
 type Player = NonNullable<ReturnType<typeof readLiveAdvisorPlayer>>
 type GameTrigger = Exclude<LiveAdvisorTrigger, 'manual'>
@@ -197,6 +201,12 @@ function recordTriggers(current: Match, player: Player, candidateIds: number[]):
   if (!candidateKey) current.selection = null
   else if (!current.selection) {
     current.selection = { pending: true, retried: false, pickedAugmentId: null, decision: null }
+  } else if (candidatesChanged && shouldReanalyzeOnReroll()) {
+    // fork：高亮方式是「对局自动计算」时，重随换了候选就重新分析，钻石色框才能跟上。
+    // 连续重随/OCR 抖动时等候选稳定一小会儿再请求，避免每换一张都扣一次额度。
+    current.selection.pending = true
+    current.selection.retried = false
+    current.autoRequestAfter = Math.max(current.autoRequestAfter, Date.now() + REROLL_SETTLE_MS)
   }
   current.player = player
   current.candidateKey = candidateKey
