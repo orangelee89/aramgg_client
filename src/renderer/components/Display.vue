@@ -274,6 +274,7 @@
                     @post-game-auto-show-changed="setPostGameShareAutoShowEnabled"
                     @post-game-popup-window-changed="setPostGameSharePopupWindowEnabled"
                 />
+                <BanmaSettings />
 
                 <details class="dev-tools">
                 <summary class="dev-tools-summary">
@@ -483,6 +484,7 @@ import ItemSetInstaller from './ItemSetInstaller.vue'
 import EnvironmentCheckPanel from './EnvironmentCheckPanel.vue'
 import OverlayPreferences from './OverlayPreferences.vue'
 import LiveAdvisorConfig from './LiveAdvisorConfig.vue'
+import BanmaSettings from './BanmaSettings.vue'
 import LiveAdvisorRecap from './LiveAdvisorRecap.vue'
 import ChampionMonitor from './ChampionMonitor.vue'
 import ChampionRankingsPanel from './ChampionRankingsPanel.vue'

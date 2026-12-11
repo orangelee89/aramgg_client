@@ -22,7 +22,7 @@
           v-for="(augment, index) in previewAugments"
           :key="getAugmentKey(augment, index)"
           class="augment-item"
-          :class="[`rarity-${augment.rarity || 'unknown'}`, { 'top-pick': !augment.missing && isTopPick(augment, index), 'empty-slot': augment.missing }]"
+          :class="[`rarity-${augment.rarity || 'unknown'}`, { 'top-pick': !augment.missing && isTopPick(augment, index), 'live-pick': isLiveTopPick && !augment.missing && isTopPick(augment, index), 'empty-slot': augment.missing }]"
         >
           <div v-if="!augment.missing && isTopPick(augment, index)" class="top-pick-badge">
             <span>*</span>
@@ -103,9 +103,10 @@ let overlayRequestId = 0
 const previewAugments = computed(() => displayAugments.value.slice(0, MAX_AUGMENT_SLOT_COUNT))
 
 const highlightMode = ref(DEFAULT_AUGMENT_HIGHLIGHT_MODE)
-// fork：有本局实时决策结果时按实时结果高光，否则按用户选的胜率/选取率模式。
+// fork：高亮方式选「对局自动计算」时按本局实时决策结果高光（钻石色框），没有结果先按胜率兜底。
 const liveAdvisorSession = ref(null)
 const liveBestIndex = computed(() => {
+  if (highlightMode.value !== 'live') return -1
   const bestId = getLiveAdvisorBestAugmentId(previewAugments.value, liveAdvisorSession.value)
   if (bestId == null) return -1
   return previewAugments.value.findIndex(augment => !augment?.missing && Number(augment?.augmentId ?? augment?.id) === bestId)
@@ -947,6 +948,23 @@ onBeforeUnmount(() => {
 .top-pick .augment-icon-frame {
   border-color: rgba(226, 195, 132, 0.62);
   box-shadow: inset 0 0 15px rgba(226, 195, 132, 0.16), 0 0 12px rgba(226, 195, 132, 0.24);
+}
+
+/* fork：对局自动计算（实时决策）选出的卡用钻石色框，和按胜率的金色框区分开。 */
+.augment-item.top-pick.live-pick {
+  border-color: #9be8ff;
+  box-shadow: inset 0 0 16px rgba(155, 232, 255, 0.22), 0 0 24px rgba(125, 211, 252, 0.34);
+}
+
+.live-pick .top-pick-badge {
+  background: linear-gradient(135deg, #e0f7ff 0%, #9be8ff 45%, #7dd3fc 100%);
+  color: #06283a;
+  box-shadow: 0 0 14px rgba(155, 232, 255, 0.55);
+}
+
+.live-pick .augment-icon-frame {
+  border-color: rgba(155, 232, 255, 0.7);
+  box-shadow: inset 0 0 15px rgba(155, 232, 255, 0.18), 0 0 12px rgba(155, 232, 255, 0.3);
 }
 
 .augment-icon {

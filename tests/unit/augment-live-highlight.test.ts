@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getLiveAdvisorBestAugmentId } from '../../src/renderer/service/augment-display.js'
+import { getLiveAdvisorBestAugmentId, getTopPickKey } from '../../src/renderer/service/augment-display.js'
 
 const cards = [{ id: 1344 }, { id: 1194 }, { id: 1323 }]
 const session = (candidates: Array<{ id: number; totalScore: number; found?: boolean }>, bestId: number | null = null, success = true) => ({
@@ -34,5 +34,10 @@ describe('getLiveAdvisorBestAugmentId', () => {
     const partial = [{ id: 1344 }, { missing: true, detectedSlot: 1 }, { id: 1323 }]
     expect(getLiveAdvisorBestAugmentId(partial, session(
       [{ id: 1344, totalScore: 20 }, { id: 1194, totalScore: 99 }, { id: 1323, totalScore: 50 }], 1194))).toBe(1323)
+  })
+
+  it('falls back to win rate in live mode when no live result is usable', () => {
+    const withRates = [{ id: 1, winRate: 0.4 }, { id: 2, winRate: 0.6 }, { id: 3, winRate: 0.5 }]
+    expect(getTopPickKey(withRates, 'live')).toBe(2)
   })
 })

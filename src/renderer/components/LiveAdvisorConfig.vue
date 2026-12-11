@@ -99,17 +99,6 @@
         {{ feedback.message }}
       </p>
 
-      <div v-if="status.configured" class="flex flex-col gap-1 pt-0.5">
-        <label class="flex cursor-pointer items-center gap-2 text-[11px] text-[var(--lol-text)]">
-          <input type="checkbox" class="accent-[#c29c6d]" :checked="inGamePrefs.deathPopup" @change="setInGamePref('deathPopup', $event)" />
-          <span>{{ t('liveAdvisor.inGame.deathPopup') }}</span>
-        </label>
-        <label class="flex cursor-pointer items-center gap-2 text-[11px] text-[var(--lol-text)]">
-          <input type="checkbox" class="accent-[#c29c6d]" :checked="inGamePrefs.inGameButton" @change="setInGamePref('inGameButton', $event)" />
-          <span>{{ t('liveAdvisor.inGame.inGameButton') }}</span>
-        </label>
-      </div>
-
       <p v-if="!status.configured || editingKey" class="m-0 text-[11px] leading-relaxed text-[var(--lol-muted)]">
         {{ t('liveAdvisor.privacyNote') }}
       </p>
@@ -121,7 +110,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ExternalLink, KeyRound, RefreshCw, ShieldCheck, Sparkles, Trash2, Zap } from 'lucide-vue-next'
-import type { LiveAdvisorErrorCode, LiveAdvisorInGamePrefs, LiveAdvisorKeyStatus } from '../../shared/live-advisor-types.ts'
+import type { LiveAdvisorErrorCode, LiveAdvisorKeyStatus } from '../../shared/live-advisor-types.ts'
 import { electronAPI, hasElectronAPI } from '../native/electron-api.ts'
 
 const { t, locale } = useI18n()
@@ -137,8 +126,6 @@ const apiKeyInput = ref('')
 const editingKey = ref(false)
 const saving = ref(false)
 const testing = ref(false)
-// fork：阵亡弹速查 / 局内左上角按钮
-const inGamePrefs = ref<LiveAdvisorInGamePrefs>({ deathPopup: true, inGameButton: true })
 const feedback = ref<{ type: 'success' | 'error'; message: string } | null>(null)
 
 const statusDescription = computed(() => {
@@ -226,17 +213,6 @@ async function runConnectionTest() {
   }
 }
 
-async function refreshInGamePrefs() {
-  if (!hasLiveAdvisorApi() || typeof electronAPI.liveAdvisor.getInGamePrefs !== 'function') return
-  inGamePrefs.value = await electronAPI.liveAdvisor.getInGamePrefs()
-}
-
-async function setInGamePref(key: keyof LiveAdvisorInGamePrefs, event: Event) {
-  if (!hasLiveAdvisorApi()) return
-  const checked = (event.target as HTMLInputElement).checked
-  inGamePrefs.value = await electronAPI.liveAdvisor.setInGamePrefs({ [key]: checked })
-}
-
 function openDeveloperPortal() {
   if (!hasElectronAPI()) return
   const portalLocale = locale.value === 'en-US' ? 'en' : locale.value
@@ -245,6 +221,5 @@ function openDeveloperPortal() {
 
 onMounted(() => {
   void refreshStatus()
-  void refreshInGamePrefs()
 })
 </script>
