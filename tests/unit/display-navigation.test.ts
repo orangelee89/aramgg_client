@@ -9,7 +9,7 @@ import { Select } from '../../src/renderer/components/ui/select/index.js'
 import { messages } from '../../src/renderer/i18n/messages.ts'
 
 const mocks = vi.hoisted(() => ({
-  query: vi.fn(), rankings: vi.fn(), localeSet: vi.fn(), write: vi.fn(),
+  query: vi.fn(), rankings: vi.fn(), localeSet: vi.fn(), write: vi.fn(), quickGuide: vi.fn(), getRecap: vi.fn(), deleteRecap: vi.fn(),
   listeners: new Map<string, Set<(value: any) => void>>(),
 }))
 const emit = (channel: string, value: unknown) => mocks.listeners.get(channel)?.forEach(listener => listener(value))
@@ -31,6 +31,8 @@ vi.mock('../../src/renderer/native/electron-api.ts', () => ({
     appInfo: { getVersionInfo: async () => ({ success: true, data: { currentVersion: '0.2.17', dataVersion: 'fixture', locale: 'zh-CN' } }) },
     appUpdate: { getState: async () => ({ success: true, data: { phase: 'disabled' } }) },
     postGameShare: { getLatest: async () => ({ success: true, data: null }) },
+    diagnostics: { testShowQuickGuide: mocks.quickGuide },
+    liveAdvisor: { getRecap: mocks.getRecap, deleteRecap: mocks.deleteRecap, getKeyStatus: async () => ({ success: false }) },
     analytics: { track: vi.fn() }, store: { get: async () => false, set: mocks.write },
   },
 }))
@@ -56,7 +58,7 @@ beforeEach(() => {
   } })
   i18n = createI18n({ legacy: false, locale: 'zh-CN', messages })
 })
-afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.useRealTimers() })
+afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.useRealTimers(); vi.unstubAllGlobals() })
 function render() {
   wrapper = mount(Display, { attachTo: document.body, global: {
     plugins: [i18n], stubs: { FeedbackWidget: true, PostGameShareModal: true },
@@ -66,20 +68,21 @@ function render() {
 
 describe('main window sections', () => {
   it.each([
-    ['zh-CN', '主页', '战绩', '英雄'],
-    ['en-US', 'Home', 'History', 'Champions'],
-    ['zh-TW', '首頁', '戰績', '英雄'],
-  ] as const)('opens the first home tab with the existing running status in %s', async (locale, home, history, champions) => {
+    ['zh-CN', '主页', '战绩', '英雄', '设置'],
+    ['en-US', 'Home', 'History', 'Champions', 'Settings'],
+    ['zh-TW', '首頁', '戰績', '英雄', '設定'],
+  ] as const)('opens the first home tab with the existing running status in %s', async (locale, home, history, champions, settings) => {
     i18n.global.locale.value = locale
     const view = render()
     await flushPromises()
-    expect(view.findAll('[role="tab"]').map(tab => tab.text())).toEqual([home, history, champions])
+    expect(view.findAll('[role="tab"]').map(tab => tab.text())).toEqual([home, history, champions, settings])
     expect(view.get('#main-tab-home').attributes('aria-selected')).toBe('true')
     expect(view.get('#main-panel-home').isVisible()).toBe(true)
     expect(view.get('#main-panel-home h2').text()).toBe(home)
     expect(view.get('#main-panel-home .section-kicker').text()).toBe(i18n.global.t('display.runningStatus'))
     expect(view.get('#main-panel-history').isVisible()).toBe(false)
     expect(view.get('#main-panel-champions').isVisible()).toBe(false)
+    expect(view.get('#main-panel-settings').isVisible()).toBe(false)
   })
 
   it('keeps the real match page, filters, champion search, sort, and scroll across section switches', async () => {
@@ -117,29 +120,79 @@ describe('main window sections', () => {
     expect(mocks.write).not.toHaveBeenCalled()
   })
 
-  it('keeps all existing settings on home and navigation without using a fallback path or last hero as connection evidence', async () => {
+  it('organizes all settings in the settings tab while keeping home streamlined and connection evidence strict', async () => {
     const view = render()
     await flushPromises()
-    const home = view.get('#main-panel-home')
+    const settings = view.get('#main-panel-settings')
     expect(view.get('[data-connection]').attributes('data-connection')).toBe('disconnected')
-    expect(home.findAll('[role="switch"]')).toHaveLength(10) // fork 多了赛后海报右下角、牛马检测器、大乱斗无CD换英雄 3 个开关
-    expect(home.find('.header-locale-trigger').exists()).toBe(true)
-    for (const text of ['赛后海报', '窗口预览', '海克斯浮窗', '英雄详情', '数据探测', '反馈建议', '更新日志', '日志目录']) {
-      expect(home.text()).toContain(text)
+    expect(settings.findAll('[role="switch"]')).toHaveLength(10) // fork 多了赛后海报右下角、牛马检测器、大乱斗无CD换英雄 3 个开关
+    expect(settings.find('.header-locale-trigger').exists()).toBe(true)
+    for (const text of ['赛后海报', '窗口预览', '海克斯浮窗', '英雄详情', '数据探测']) {
+      expect(settings.text()).toContain(text)
     }
-    expect(home.find('.manual-path-input').exists()).toBe(false)
-    await home.get('.game-directory-toggle').trigger('click'); await flushPromises()
-    expect((home.get('.manual-path-input').element as HTMLInputElement).value).toBe('/fixture/fallback/League')
+    for (const text of ['反馈建议', '更新日志', '日志目录']) {
+      expect(view.get('.hex-footer').text()).toContain(text)
+    }
+    expect(settings.find('.manual-path-input').exists()).toBe(false)
+    await view.get('#main-tab-settings').trigger('click')
+    await settings.get('.game-directory-toggle').trigger('click'); await flushPromises()
+    expect((settings.get('.manual-path-input').element as HTMLInputElement).value).toBe('/fixture/fallback/League')
     expect(view.get('[data-connection]').attributes('data-connection')).toBe('disconnected')
     emit('lcu-connection-changed', { connection: 'connected', phase: 'InProgress', revision: 2 })
     await flushPromises()
-    for (const id of ['home', 'history', 'champions']) {
+    for (const id of ['home', 'history', 'champions', 'settings']) {
       await view.get(`#main-tab-${id}`).trigger('click')
       expect(view.get(`#main-panel-${id}`).attributes('aria-labelledby')).toBe(`main-tab-${id}`)
       expect(view.get('[data-connection]').attributes('data-connection')).toBe('connected')
       expect(view.get('[role="status"]').text()).toContain('游戏进行中')
     }
     expect(mocks.listeners.get('lcu-connection-changed')?.size).toBe(1)
+  })
+
+  it('opens both developer previews and keeps the sample recap separate from the saved recap', async () => {
+    vi.stubGlobal('electronAPI', { liveAdvisor: { getRecap: mocks.getRecap } })
+    mocks.getRecap.mockResolvedValueOnce(null)
+    mocks.quickGuide.mockResolvedValueOnce({ success: true })
+    const view = render()
+    await flushPromises()
+    const recap = view.get('[data-testid="last-match-recap"]')
+    expect(recap.get('summary').text()).toContain('最近一局复盘')
+    expect(recap.text()).toContain('暂无已采集的对局')
+
+    const tools = view.get<HTMLDetailsElement>('details.dev-tools')
+    tools.element.open = true
+    const buttons = tools.findAll('button')
+    await buttons.find(button => button.text().includes('测试局内速查'))!.trigger('click')
+    await flushPromises()
+    expect(mocks.quickGuide).toHaveBeenCalledOnce()
+    expect(view.text()).toContain('局内速查预览已打开')
+
+    const previewButton = tools.get('[aria-controls="post-game-recap-preview"]')
+    await previewButton.trigger('click')
+    const preview = tools.get<HTMLDetailsElement>('[data-testid="recap-preview"]')
+    expect(preview.element.open).toBe(true)
+    expect(preview.text()).toContain('赛后复盘预览')
+    expect(preview.text()).toContain('12 击杀')
+    expect(preview.text()).toContain('实际选择 反冲')
+    expect(preview.text()).toContain('击杀差 -1')
+    expect(recap.text()).toContain('暂无已采集的对局')
+    expect(mocks.getRecap).toHaveBeenCalledOnce()
+    expect(mocks.write).not.toHaveBeenCalled()
+
+    await previewButton.trigger('click')
+    expect(tools.find('[data-testid="recap-preview"]').exists()).toBe(false)
+
+    const endedAt = 1796820000000
+    emit('live-advisor-recap-ready', {
+      endedAt, championId: 119, championName: 'Test hero', outcome: 'victory', durationSeconds: 912,
+      kills: 4, deaths: 8, assists: 16, itemIds: [], augments: [], timeline: [], lastAdvice: null, decisions: [],
+    })
+    await flushPromises()
+    mocks.deleteRecap.mockResolvedValueOnce({ success: true })
+    await recap.get('button').trigger('click')
+    await flushPromises()
+    expect(mocks.deleteRecap).toHaveBeenCalledWith(endedAt)
+    expect(recap.text()).toContain('暂无已采集的对局')
   })
 
   it('refreshes the hidden history on game completion while keeping the selected section and champion search', async () => {

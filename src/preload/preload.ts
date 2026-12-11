@@ -31,6 +31,9 @@ const validEvents = new Set<ElectronEventChannel>([
   'match-history-updated',
   'augment-highlight-mode-changed',
   'aram-preferences-changed',
+  'live-advisor-key-status-changed',
+  'live-advisor-session-changed',
+  'live-advisor-recap-ready',
 ])
 
 function assertValidEvent(channel: string): asserts channel is ElectronEventChannel {
@@ -72,10 +75,11 @@ const electronAPI: ElectronAPI = {
   windows: {
     ready: () => ipcRenderer.send('renderer-ready'),
     showPopup: (data) => ipcRenderer.send('show-popup', data),
-    showCurrentChampion: () => ipcRenderer.invoke('show-current-champion'),
+    showCurrentChampion: (presentation) => ipcRenderer.invoke('show-current-champion', presentation),
     getTabGuideStatus: () => ipcRenderer.invoke('get-tab-guide-status'),
     setTabGuideEnabled: (enabled) => ipcRenderer.invoke('set-tab-guide-enabled', enabled),
     hidePopup: (reason) => ipcRenderer.send('hide-popup', reason),
+    setQuickGuideDragging: (active) => ipcRenderer.send('quick-guide-drag', active),
     hideFloating: (reason) => ipcRenderer.send('hide-floating', reason),
     hideAugmentSidePanel: (reason) => ipcRenderer.send('hide-augment-side-panel', reason),
     toggleMain: () => ipcRenderer.send('toggle-main-window'),
@@ -157,6 +161,7 @@ const electronAPI: ElectronAPI = {
     testShowFloating: (data) => ipcRenderer.invoke('test-show-floating', data),
     testShowRandomFloating: () => ipcRenderer.invoke('test-show-random-floating'),
     testShowRandomPopup: () => ipcRenderer.invoke('test-show-random-popup'),
+    testShowQuickGuide: () => ipcRenderer.invoke('test-show-quick-guide'),
     testShowBenchRecommendation: () => ipcRenderer.invoke('test-show-bench-recommendation'),
     logRendererError: (errorData) => ipcRenderer.invoke('log-renderer-error', errorData),
     logRendererInfo: (data) => ipcRenderer.send('log-renderer-info', data),
@@ -179,6 +184,16 @@ const electronAPI: ElectronAPI = {
     saveImage: (dataUrl, suggestedFilename) =>
       ipcRenderer.invoke('post-game-share-save-image', dataUrl, suggestedFilename),
     hideWindow: () => ipcRenderer.invoke('post-game-poster-window-hide'),
+  },
+  liveAdvisor: {
+    getKeyStatus: () => ipcRenderer.invoke('live-advisor-get-key-status'),
+    setApiKey: (apiKey) => ipcRenderer.invoke('live-advisor-set-api-key', apiKey),
+    clearApiKey: () => ipcRenderer.invoke('live-advisor-clear-api-key'),
+    getMatchSnapshot: (options) => ipcRenderer.invoke('live-advisor-get-match-snapshot', options),
+    getSession: () => ipcRenderer.invoke('live-advisor-get-session'),
+    getRecap: () => ipcRenderer.invoke('live-advisor-get-recap'),
+    deleteRecap: (endedAt) => ipcRenderer.invoke('live-advisor-delete-recap', endedAt),
+    analyze: (options) => ipcRenderer.invoke('live-advisor-analyze', options),
   },
   events: { on, once },
 }

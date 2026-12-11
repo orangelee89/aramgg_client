@@ -1,6 +1,6 @@
 <template>
-  <div class="flex min-h-0 flex-1 flex-col gap-2 px-4 py-3 text-[var(--lol-text)]" data-testid="in-game-guide">
-    <header class="flex items-center gap-3 border-b border-[var(--lol-border-soft)] pb-2">
+  <div class="flex min-h-0 flex-1 flex-col gap-2 px-4 py-3 text-[var(--lol-text)]" :class="{ 'quick-guide': compact }" data-testid="in-game-guide">
+    <header v-if="!compact" class="flex items-center gap-3 border-b border-[var(--lol-border-soft)] pb-2">
       <img :src="getChampionSquareIconUrl(championId)" :alt="championName" class="h-8 w-8 shrink-0 rounded border border-[var(--lol-border-soft)]" />
       <div class="min-w-0">
         <h2 class="m-0 text-base font-bold text-[var(--lol-gold-2)]">{{ championName || t('augment.championFallback', { id: championId }) }}</h2>
@@ -19,7 +19,7 @@
         </div>
         <p v-else class="m-0 text-xs text-[var(--lol-muted)]">{{ t('augment.noBuilds') }}</p>
       </section>
-      <section v-if="later.length">
+      <section v-if="!compact && later.length">
         <h3 class="mb-2 mt-0 text-xs font-bold text-[var(--lol-gold-2)]">{{ t('augment.laterItems') }}</h3>
         <div class="grid grid-cols-3 gap-2">
           <div v-for="id in later" :key="id" class="flex min-w-0 items-center gap-1">
@@ -33,12 +33,12 @@
           <h3 class="m-0 font-bold text-[var(--lol-gold-2)]">{{ t('augment.skillOrder') }}</h3>
           <strong>{{ priority }}</strong>
         </div>
-        <div class="flex items-center gap-1">
+        <div v-if="!compact" class="flex items-center gap-1">
           <span class="mr-1 text-[11px] text-[var(--lol-muted)]">{{ t('inGameGuide.firstLevels') }}</span>
           <span v-for="(skill, index) in skills.slice(0, 6)" :key="index" class="flex h-6 w-6 items-center justify-center rounded bg-white/10 text-xs font-bold">{{ getSkillKey(skill) }}</span>
         </div>
       </section>
-      <section class="min-h-0">
+      <section v-if="!compact" class="min-h-0">
         <h3 class="mb-2 mt-0 text-xs font-bold text-[var(--lol-gold-2)]">{{ t('inGameGuide.augments') }}</h3>
         <div v-for="group in groups" :key="group.rarity" class="mb-2 flex items-start gap-2 text-[11px] leading-4">
           <span class="w-14 shrink-0 text-[var(--lol-muted)]">{{ t(`augment.rarities.${group.label}`) }}</span>
@@ -51,7 +51,7 @@
           </div>
         </div>
       </section>
-      <p class="mb-0 mt-auto text-[10px] leading-4 text-[var(--lol-muted)]">{{ t('inGameGuide.note') }}</p>
+      <p v-if="heldTab" class="mb-0 mt-auto text-[10px] leading-4 text-[var(--lol-muted)]">{{ t('inGameGuide.note') }}</p>
     </template>
   </div>
 </template>
@@ -68,6 +68,8 @@ const props = defineProps({
   route: Object,
   augments: { type: Array, default: () => [] },
   loading: Boolean,
+  heldTab: Boolean,
+  compact: Boolean,
   itemName: { type: Function, required: true },
   itemIcon: { type: Function, required: true },
 })
@@ -81,6 +83,26 @@ const priority = computed(() => {
   return t('augment.skillPriority', { primary, secondary, tertiary })
 })
 const groups = computed(() => [{ rarity: 'kSilver', label: 'silver' }, { rarity: 'kGold', label: 'gold' }, { rarity: 'kPrismatic', label: 'prismatic' }].map(({ rarity, label }) => ({
-  rarity, label, rows: props.augments.filter(augment => augment.rarity === rarity).slice(0, 2),
+  rarity, label, rows: props.augments.filter(augment => augment.rarity === rarity).slice(0, props.compact ? 1 : 2),
 })))
 </script>
+
+<style scoped>
+.quick-guide {
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--lol-border-soft);
+  border-radius: 8px;
+  background: linear-gradient(155deg, rgba(18, 28, 40, 0.94), rgba(9, 14, 21, 0.97));
+  color: var(--lol-ivory);
+}
+
+.quick-guide h3 {
+  color: var(--lol-gold-2);
+}
+
+.quick-guide section {
+  padding: 0;
+  border: 0;
+}
+</style>

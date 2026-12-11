@@ -2,6 +2,7 @@
 import { app, globalShortcut, BrowserWindow } from 'electron'
 import { showCurrentChampionGuide } from './champion-guide.ts'
 import { startTabGuideMonitor, stopTabGuideMonitor } from './tab-champion-guide.ts'
+import { applyLiveAdvisorFinalStats, getLiveAdvisorRecapToken, setLiveAdvisorGameflow } from '../services/live-advisor/session.ts'
 import { getLolGameStatus } from '../screenshot.ts'
 import { registerIpcHandlers } from './ipc-handlers.ts'
 import {
@@ -16,6 +17,7 @@ import {
     getAugmentSidePanelWindow,
     getFloatingWindow,
     getPopupWindow,
+    getPopupPresentation,
     raiseOverlayWindow,
     applyPopupWindowPreferences,
     hidePostGamePosterWindow,
@@ -843,6 +845,7 @@ async function showChampionInsightForChampSelect(lcuService) {
 }
 
 async function prepareAndNotifyPostGameShare(lcuService, reason) {
+    const recapToken = getLiveAdvisorRecapToken()
     const result = await preparePostGameSharePosterData(lcuService, reason)
     if (!result?.data || result.data.status === 'unavailable') {
         logger.debug('[post-game-share] poster notification skipped', {
@@ -854,6 +857,7 @@ async function prepareAndNotifyPostGameShare(lcuService, reason) {
         return
     }
 
+    applyLiveAdvisorFinalStats(result.data, recapToken)
     await notifyAllWindows('post-game-share-ready', result.data)
     await showPostGamePosterPopup(result.data, reason)
 }
@@ -945,7 +949,7 @@ async function recoverChampionInsightForInProgress(lcuService, reason) {
             return
         }
 
-        if (popupWindow.isDestroyed() || !popupWindow.isVisible()) {
+        if (popupWindow.isDestroyed() || !popupWindow.isVisible() || getPopupPresentation().clickThrough) {
             return
         }
 
@@ -954,6 +958,7 @@ async function recoverChampionInsightForInProgress(lcuService, reason) {
             augments: [],
             benchRecommendation: null,
             champSelect: false,
+            presentation: 'in-game',
             dataSource: 'in-progress',
             timestamp: Date.now(),
         })
@@ -1229,6 +1234,7 @@ async function initGameFlowMonitor() {
 
             const transition = gameSessionCoordinator.transition(phase, source)
             if (transition.changed) {
+                setLiveAdvisorGameflow(transition.current.phase)
                 applyPopupWindowPreferences(phase)
                 const prevPhase = transition.previous.phase
                 const currentPhase = transition.current.phase
