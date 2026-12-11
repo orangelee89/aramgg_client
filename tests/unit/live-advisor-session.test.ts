@@ -227,12 +227,11 @@ describe('live advisor match events', () => {
     m.store.set('augments.highlightMode', 'live')
     m.candidates = [1053, 7001, 9001]
     await tick()
+    expect(m.analyze).toHaveBeenCalledTimes(2)
     m.candidates = [8001, 7001, 9001]
     await tick()
-    await tick()
-    await tick()
-    expect(m.analyze).toHaveBeenCalledTimes(2)
-    expect(m.analyze.mock.calls[1][1].request.candidateAugments).toEqual([8001, 7001, 9001])
+    expect(m.analyze).toHaveBeenCalledTimes(3)
+    expect(m.analyze.mock.calls[2][1].request.candidateAugments).toEqual([8001, 7001, 9001])
   })
 
   it('wakes up immediately on augment events without waiting for the 2s poll interval', async () => {
