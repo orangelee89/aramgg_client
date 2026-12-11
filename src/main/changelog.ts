@@ -13,6 +13,17 @@ const SUMMARY_TEXT_LIMIT = 220
 
 export const LOCAL_CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '0.0.6',
+    date: '2026-12-10',
+    title: '一键更新、实时决策与牛马检测修复',
+    summary: '同步上游 0.2.25；之后的新版本可在「应用更新」里一键下载安装；修复牛马检测器偶尔不出数据。',
+    changes: [
+      '应用更新改为从斑马小镇自己的 GitHub Release 获取：启动时自动检查、后台下载，点「重启安装」即可（Windows）。',
+      '修复牛马检测器：进入选人时立即查询队友战绩，不会再整局空白。',
+      '同步上游 0.2.25：新增「实时决策」（需个人 key）、赛后复盘，主窗口设置页和海克斯浮窗界面优化。',
+    ],
+  },
+  {
     version: '0.0.5',
     date: '2026-11-24',
     title: '海克斯四选一、提速与环境检测',
