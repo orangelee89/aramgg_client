@@ -1979,9 +1979,10 @@ onBeforeUnmount(() => {
     height: 44px;
     display: inline-flex;
     align-items: center;
-    justify-content: center;
+    /* 图标固定在左端，收起后露出的小头里仍能看到图标 */
+    justify-content: flex-start;
     gap: 8px;
-    padding: 0 16px 0 14px;
+    padding: 0 14px 0 8px;
     border: 0;
     border-radius: 999px;
     color: #061116;
@@ -1994,9 +1995,35 @@ onBeforeUnmount(() => {
     cursor: pointer;
     font-size: 13px;
     font-weight: 700;
-    transition-property: scale, filter, box-shadow, opacity;
-    transition-duration: 150ms;
-    transition-timing-function: ease-out;
+    /* 自动收起参数，与 feedback-widget.css 的反馈按钮保持一致 */
+    --fab-peek: 30px;
+    --fab-edge-gap: 16px;
+    transition:
+        scale 150ms ease-out,
+        filter 150ms ease-out,
+        box-shadow 150ms ease-out,
+        opacity 150ms ease-out,
+        transform 240ms cubic-bezier(0.22, 1, 0.36, 1) 300ms;
+}
+
+.post-game-floating-share > span {
+    flex: 1 1 auto;
+    min-width: 0;
+    text-align: center;
+}
+
+@media (hover: hover) {
+    /* 收起：右移到只在窗口内保留 --fab-peek 宽的小头（仍可悬停/点击），离开 300ms 后才缩回 */
+    .post-game-floating-share {
+        transform: translateX(calc(128px + var(--fab-edge-gap) - var(--fab-peek)));
+    }
+
+    /* 弹出时贴住窗口右缘，保证鼠标停在最右侧时仍压在按钮上，不会来回抖动 */
+    .post-game-floating-share:hover,
+    .post-game-floating-share:focus-visible {
+        transform: translateX(var(--fab-edge-gap));
+        transition-delay: 0s;
+    }
 }
 
 .post-game-floating-share:hover:not(:disabled) {
