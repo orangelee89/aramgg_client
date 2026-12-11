@@ -7,18 +7,20 @@ let requestGeneration = 0
 const QUICK_GUIDE_DURATION_MS = 8_000
 const QUICK_GUIDE_SAMPLE_CHAMPION_ID = 119
 let quickGuideTimer: ReturnType<typeof setTimeout> | null = null
+// fork：局内速查是否由实时决策（阵亡/左上角按钮）打开，复活时只收起自己打开的那次。
+let advisorGuideOwned = false
 
 function cancelQuickGuideTimer() {
     if (quickGuideTimer) clearTimeout(quickGuideTimer)
     quickGuideTimer = null
 }
 
-function scheduleQuickGuideHide() {
+function scheduleQuickGuideHide(durationMs = QUICK_GUIDE_DURATION_MS) {
     quickGuideTimer = setTimeout(() => {
         const { clickThrough, dragging } = getPopupPresentation()
-        if (dragging) scheduleQuickGuideHide()
+        if (dragging) scheduleQuickGuideHide(durationMs)
         else if (clickThrough) hideCurrentChampionGuide()
-    }, QUICK_GUIDE_DURATION_MS)
+    }, durationMs)
     quickGuideTimer.unref()
 }
 
@@ -27,6 +29,7 @@ export async function showCurrentChampionGuide(
     stillWanted: () => boolean = () => true,
 ): Promise<OperationResult> {
     const request = ++requestGeneration
+    advisorGuideOwned = false
     const state = getChampionMonitorState()
     const inGame = state.phase === 'GameStart' || state.phase === 'InProgress'
     const preview = source === 'quick-preview'
@@ -59,7 +62,34 @@ export async function showCurrentChampionGuide(
     return { success: true }
 }
 
+/** fork：实时决策触发的局内速查，holdMs 后自动收起（拖动中会顺延）。 */
+export async function showAdvisorQuickGuide(holdMs: number): Promise<OperationResult> {
+    const result = await showCurrentChampionGuide('quick')
+    if (result.success) {
+        advisorGuideOwned = true
+        extendAdvisorQuickGuide(holdMs)
+    }
+    return result
+}
+
+/** fork：分析结果到了以后，把仍由实时决策打开的速查再留 holdMs。 */
+export function extendAdvisorQuickGuide(holdMs: number): void {
+    if (!advisorGuideOwned || !getPopupPresentation().clickThrough || !getPopupWindow()?.isVisible()) return
+    cancelQuickGuideTimer()
+    scheduleQuickGuideHide(holdMs)
+}
+
+export const isAdvisorQuickGuideOpen = () =>
+    advisorGuideOwned && getPopupPresentation().clickThrough && getPopupWindow()?.isVisible() === true
+
+/** fork：复活/离开对局时收起实时决策打开的速查，不动用户手动打开的攻略。 */
+export function hideAdvisorQuickGuide(): void {
+    if (advisorGuideOwned && getPopupPresentation().clickThrough) hideCurrentChampionGuide()
+    advisorGuideOwned = false
+}
+
 export function hideCurrentChampionGuide(): void {
+    advisorGuideOwned = false
     cancelQuickGuideTimer()
     requestGeneration++
     const window = getPopupWindow()

@@ -138,6 +138,9 @@ export const electronAPI: ElectronAPI = {
     getRecap: () => requireElectronAPI().liveAdvisor.getRecap(),
     deleteRecap: (endedAt) => requireElectronAPI().liveAdvisor.deleteRecap(endedAt),
     analyze: (options) => requireElectronAPI().liveAdvisor.analyze(options),
+    getInGamePrefs: () => requireElectronAPI().liveAdvisor.getInGamePrefs(),
+    setInGamePrefs: (prefs) => requireElectronAPI().liveAdvisor.setInGamePrefs(prefs),
+    advisorButtonPointer: (action) => requireElectronAPI().liveAdvisor.advisorButtonPointer(action),
   },
   events: {
     on: (...args) => requireElectronAPI().events.on(...args),

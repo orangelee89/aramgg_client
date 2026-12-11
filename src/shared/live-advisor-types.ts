@@ -12,6 +12,14 @@ export interface LiveAdvisorKeyStatus {
   apiOrigin: string
 }
 
+/** fork：局内展示开关。 */
+export interface LiveAdvisorInGamePrefs {
+  /** 阵亡时自动弹出局内速查 */
+  deathPopup: boolean
+  /** 对局中在左上角显示「实时决策」按钮 */
+  inGameButton: boolean
+}
+
 export interface LiveAdvisorKeyStatusResult {
   success: boolean
   data?: LiveAdvisorKeyStatus
