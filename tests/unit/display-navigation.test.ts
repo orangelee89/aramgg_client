@@ -125,7 +125,7 @@ describe('main window sections', () => {
     await flushPromises()
     const settings = view.get('#main-panel-settings')
     expect(view.get('[data-connection]').attributes('data-connection')).toBe('disconnected')
-    expect(settings.findAll('[role="switch"]')).toHaveLength(12) // fork：窗口偏好 8 项 + 斑马设置 4 项（牛马检测器、无CD换英雄、自动检测、悬浮按钮）
+    expect(settings.findAll('[role="switch"]')).toHaveLength(13) // fork：窗口偏好 8 项 + 斑马设置 5 项（本地智能推荐、牛马检测器、无CD换英雄、自动检测、悬浮按钮）
     expect(settings.find('.header-locale-trigger').exists()).toBe(true)
     for (const text of ['赛后海报', '窗口预览', '海克斯浮窗', '英雄详情', '数据探测']) {
       expect(settings.text()).toContain(text)

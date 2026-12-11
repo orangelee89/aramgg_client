@@ -11,7 +11,7 @@
   />
   <div v-else class="flex flex-col gap-3 text-[var(--lol-text)]">
     <section
-      v-if="keyChecked && !keyStatus.configured"
+      v-if="keyChecked && !advisorUsable"
       class="rounded border border-[var(--lol-border-soft)] bg-[#07111a]/75 p-3"
     >
       <div class="flex items-center gap-2 text-xs font-semibold text-[var(--lol-gold-2)]">
@@ -36,7 +36,7 @@
       :trigger="trigger"
       :loading-snapshot="loadingSnapshot"
       :analyzing="analyzing"
-      :key-configured="keyStatus.configured"
+      :key-configured="advisorUsable"
       :can-copy-diagnostics="Boolean(snapshot || lastResult)"
       :copied-diagnostics="copiedDiagnostics"
       :selected-preset="selectedPreset"
@@ -53,7 +53,7 @@
       :tier-picks="tierPicks"
       :all-augments-owned="allAugmentsOwned"
       :stale-advice="hasStaleAugmentAdvice"
-      :can-reanalyze="keyStatus.configured"
+      :can-reanalyze="advisorUsable"
       :analyzing="analyzing"
       @reanalyze="runAnalyze(false)"
     />
@@ -139,10 +139,13 @@ const hasStaleAugmentAdvice = computed(() =>
   !showLiveAugmentAdvice.value,
 )
 
+// fork：没有 Key 时主进程会改用本机计算，所以实时决策始终可用。
+const advisorUsable = true
+
 const compactStatus = computed(() => {
   if (props.preview) return t('liveAdvisor.quick.preview')
   if (analyzing.value) return t('liveAdvisor.analyzing')
-  if (!keyStatus.value.configured) return t('liveAdvisor.quick.noKey')
+  if (!advisorUsable) return t('liveAdvisor.quick.noKey')
   if (errorMessage.value) return t('liveAdvisor.quick.unavailable')
   const seconds = adviceSnapshot.value?.summary.gameTimeSeconds
   if (seconds != null) return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`

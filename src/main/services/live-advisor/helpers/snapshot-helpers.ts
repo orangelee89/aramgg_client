@@ -103,6 +103,11 @@ export function extractPlayerKills(player: Record<string, unknown>): number {
   return Number.isFinite(kills) && kills >= 0 ? kills : 0
 }
 
+export function extractPlayerDeaths(player: Record<string, unknown>): number {
+  const deaths = Number(isRecord(player.scores) ? player.scores.deaths ?? 0 : 0)
+  return Number.isFinite(deaths) && deaths >= 0 ? deaths : 0
+}
+
 export function inferPhase(gameTimeSeconds: number | null, myAugmentCount: number): LiveAdvisorPhase {
   if (typeof gameTimeSeconds === 'number' && gameTimeSeconds > 0) {
     return gameTimeSeconds < 360 ? 'early' : gameTimeSeconds < 660 ? 'mid' : 'late'

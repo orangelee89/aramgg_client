@@ -41,7 +41,12 @@ vi.mock('../../src/main/modules/app-store.ts', () => ({
   default: { get: (key: string) => h.storeData.get(key), set: (key: string, value: unknown) => h.storeData.set(key, value) },
 }))
 vi.mock('../../src/main/modules/logger.ts', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn() } }))
-vi.mock('../../src/main/services/live-advisor/service.ts', () => ({ hasLiveAdvisorApiKey: () => h.hasKey }))
+vi.mock('../../src/main/services/live-advisor/service.ts', () => ({
+  hasLiveAdvisorApiKey: () => h.hasKey,
+  isLiveAdvisorAvailable: () => h.hasKey,
+  getLiveAdvisorSource: () => 'online',
+  setLiveAdvisorSource: () => undefined,
+}))
 vi.mock('../../src/main/services/live-advisor/session.ts', () => ({
   analyzeLiveAdvisorManually: h.analyze,
   setLiveAdvisorInGameListener: (listener: (event: any) => void) => { h.listener = listener },

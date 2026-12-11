@@ -14,6 +14,8 @@ export interface LiveAdvisorKeyStatus {
 
 /** fork：局内展示开关。 */
 export interface LiveAdvisorInGamePrefs {
+  /** fork：true = 本机计算（不耗额度），false = 上游线上服务 */
+  localEngine: boolean
   /** 阵亡时自动弹出局内速查 */
   deathPopup: boolean
   /** 对局中在左上角显示「实时决策」按钮 */
@@ -56,11 +58,47 @@ export interface LiveAdvisorRequestInput {
   }
 }
 
+/** fork：本地智能推荐的来源开关。local = 本机用公式和本地数据计算；online = 上游作者服务器。 */
+export type LiveAdvisorSource = 'local' | 'online'
+export const LIVE_ADVISOR_SOURCE_STORE_KEY = 'liveAdvisor.source'
+export const DEFAULT_LIVE_ADVISOR_SOURCE: LiveAdvisorSource = 'local'
+export const normalizeLiveAdvisorSource = (value: unknown): LiveAdvisorSource =>
+  value === 'online' || value === 'local' ? value : DEFAULT_LIVE_ADVISOR_SOURCE
+
+export interface LiveAdvisorCombatant {
+  championId: number | null
+  level: number
+  itemIds: number[]
+  kills: number
+}
+
+/**
+ * fork：本地计算用的逐人战斗快照（每个敌人的等级和装备、自己的面板）。
+ * 只在本机使用，不会放进发给线上服务的 request。
+ */
+export interface LiveAdvisorCombatSnapshot {
+  me: {
+    level: number
+    itemIds: number[]
+    armor: number | null
+    magicResist: number | null
+    maxHealth: number | null
+    attackDamage: number | null
+    abilityPower: number | null
+    /** 自己这局的死亡数；读不到时为 null */
+    deaths?: number | null
+  }
+  /** 队友（不含自己）的平均死亡数，用来判断「我是不是死得比别人多」 */
+  allyAverageDeaths?: number | null
+  enemies: LiveAdvisorCombatant[]
+}
+
 export interface LiveAdvisorMatchSnapshot {
   source: LiveAdvisorSnapshotSource
   capturedAt: number
   locale: SupportedDataLocale
   request: LiveAdvisorRequestInput
+  combat?: LiveAdvisorCombatSnapshot
   summary: {
     myChampionId: number
     myChampionName: string | null

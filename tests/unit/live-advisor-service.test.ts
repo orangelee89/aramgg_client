@@ -29,16 +29,33 @@ vi.mock('../../src/main/services/live-advisor/advisor-client.ts', async (importO
   return { ...original, requestLiveMatchAdvice: requestAdvice }
 })
 
-import { analyzeLiveMatch, clearLiveAdvisorApiKey, setLiveAdvisorApiKey } from '../../src/main/services/live-advisor/service.ts'
+import { analyzeLiveMatch, clearLiveAdvisorApiKey, setLiveAdvisorApiKey, setLiveAdvisorSource } from '../../src/main/services/live-advisor/service.ts'
 
 describe('manual in-game advice', () => {
   beforeEach(() => {
     readLiveClient.mockReset()
     requestAdvice.mockReset()
     setLiveAdvisorApiKey('hx_live_local_unit_test_only')
+    // fork：默认走本地计算，这组用例测的是线上请求，所以显式切到线上。
+    setLiveAdvisorSource('online')
   })
 
   afterEach(() => { clearLiveAdvisorApiKey() })
+
+  it('fork：来源是本地计算时不向线上服务发请求', async () => {
+    setLiveAdvisorSource('local')
+    readLiveClient.mockResolvedValue({ status: 200, data: {
+      activePlayer: { riotId: 'LocalPlayer#TEST', currentGold: 950 },
+      gameData: { gameMode: 'KIWI', gameTime: 240 },
+      allPlayers: [
+        { riotId: 'LocalPlayer#TEST', team: 'CHAOS', rawChampionName: 'game_character_displayname_Yasuo' },
+        { team: 'ORDER', rawChampionName: 'game_character_displayname_Jhin' },
+      ],
+    } })
+    const result = await analyzeLiveMatch({ fallbackChampionId: 157 })
+    expect(requestAdvice).not.toHaveBeenCalled()
+    expect(result.snapshot?.source).toBe('live-client')
+  })
 
   it('sends a live snapshot with numeric IDs even when the roster stores strings', async () => {
     readLiveClient.mockResolvedValue({ status: 200, data: {

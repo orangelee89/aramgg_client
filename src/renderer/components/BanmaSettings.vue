@@ -89,6 +89,8 @@ const definitions = [
     titleKey: 'preferences.teammateAnalysisTitle', descriptionKey: 'preferences.teammateAnalysisDescription' },
   { key: 'aramBenchNoCooldown', storeKey: 'aram.benchNoCooldown', defaultValue: false,
     titleKey: 'preferences.benchNoCooldownTitle', descriptionKey: 'preferences.benchNoCooldownDescription' },
+  { key: 'localEngine', inGamePref: 'localEngine', defaultValue: true,
+    titleKey: 'banmaSettings.localEngineTitle', descriptionKey: 'banmaSettings.localEngineDescription' },
   { key: 'deathPopup', inGamePref: 'deathPopup', defaultValue: true,
     titleKey: 'banmaSettings.autoDetectTitle', descriptionKey: 'banmaSettings.autoDetectDescription' },
   { key: 'inGameButton', inGamePref: 'inGameButton', defaultValue: true,

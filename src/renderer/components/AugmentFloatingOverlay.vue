@@ -116,7 +116,6 @@ const liveBestIndex = computed(() => {
 const isLiveTopPick = computed(() => liveBestIndex.value >= 0)
 
 // 「对局自动计算」下结果没回来前不显示金色框：三张卡都先不高亮，只给一圈钻石色呼吸边表示正在算。
-const liveKeyConfigured = ref(false)
 const liveSawAnalyzing = ref(false)
 const liveWaitedMs = ref(0)
 let liveWaitTimer = null
@@ -126,7 +125,8 @@ const liveCandidateKey = computed(() => previewAugments.value
 const liveHighlightState = computed(() => highlightMode.value !== 'live' ? 'off' : getLiveHighlightState({
   augments: previewAugments.value,
   session: liveAdvisorSession.value,
-  keyConfigured: liveKeyConfigured.value,
+  // fork：没有 Key 时主进程改用本机计算，「对局自动计算」始终可用。
+  keyConfigured: true,
   sawAnalyzing: liveSawAnalyzing.value,
   waitedMs: liveWaitedMs.value,
 }))
@@ -479,12 +479,6 @@ onMounted(() => {
   unsubscribeEvents.push(electronAPI.events.on('live-advisor-session-changed', (session) => {
     liveAdvisorSession.value = session || null
   }))
-  unsubscribeEvents.push(electronAPI.events.on('live-advisor-key-status-changed', (status) => {
-    liveKeyConfigured.value = status?.configured === true
-  }))
-  electronAPI.liveAdvisor?.getKeyStatus?.()
-    .then((result) => { liveKeyConfigured.value = result?.data?.configured === true })
-    .catch(() => {})
   electronAPI.liveAdvisor?.getSession?.()
     .then((session) => { liveAdvisorSession.value = session || null })
     .catch(() => {})
