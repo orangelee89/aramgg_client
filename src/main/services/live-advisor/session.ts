@@ -27,7 +27,7 @@ import {
   syncSnapshotPersistedAugments,
 } from './helpers/session-augments-store.ts'
 import { readLiveAdvisorPlayer } from './live-snapshot.ts'
-import { analyzeLiveMatch, collectLiveAdvisorSnapshot, hasLiveAdvisorApiKey } from './service.ts'
+import { analyzeLiveMatch, collectLiveAdvisorSnapshot, isLiveAdvisorAvailable } from './service.ts'
 
 const POLL_MS = 2000
 const shouldReanalyzeOnReroll = () => store.get(AUGMENT_HIGHLIGHT_MODE_STORE_KEY) === 'live'
@@ -214,7 +214,7 @@ function recordTriggers(current: Match, player: Player, candidateIds: number[]):
 
 function canAnalyzeAutomatically(current: Match) {
   return !analysisInFlight && Date.now() >= current.autoRequestAfter &&
-    (current.death?.pending || current.selection?.pending) && hasLiveAdvisorApiKey()
+    (current.death?.pending || current.selection?.pending) && isLiveAdvisorAvailable()
 }
 
 async function poll(current: Match) {

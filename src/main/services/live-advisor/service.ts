@@ -1,4 +1,9 @@
 import * as electron from 'electron'
+import {
+  LIVE_ADVISOR_SOURCE_STORE_KEY,
+  normalizeLiveAdvisorSource,
+  type LiveAdvisorSource,
+} from '../../../shared/live-advisor-types.ts'
 import type {
   LiveAdvisorAnalyzeOptions,
   LiveAdvisorAnalyzeResult,
@@ -14,6 +19,7 @@ import { getChampionMonitorState } from '../../modules/champion-monitor-state.ts
 import logger from '../../modules/logger.ts'
 import { getLCUServiceInstance } from '../lcu/lcu-service.ts'
 import { mapClientLocaleToApiLocale, requestLiveMatchAdvice } from './advisor-client.ts'
+import { analyzeLiveMatchLocally } from '../local-advisor/service.ts'
 import { LiveAdvisorApiKeyStore, type SafeStorageAdapter } from './api-key-store.ts'
 import { summarizeAnalyzeResultForLog, summarizeRequestForLog, summarizeSnapshotForLog } from './diagnostics.ts'
 import {
@@ -103,6 +109,22 @@ export function clearLiveAdvisorApiKey(): LiveAdvisorKeyStatusResult {
 }
 
 export const hasLiveAdvisorApiKey = (): boolean => Boolean(keyStore.readPlainKey())
+
+/** fork：推荐来源。local = 本机计算（默认，不耗额度）；online = 上游线上服务。 */
+export const getLiveAdvisorSource = (): LiveAdvisorSource =>
+  normalizeLiveAdvisorSource(store.get(LIVE_ADVISOR_SOURCE_STORE_KEY))
+
+export function setLiveAdvisorSource(value: unknown): LiveAdvisorSource {
+  const source = normalizeLiveAdvisorSource(value)
+  store.set(LIVE_ADVISOR_SOURCE_STORE_KEY, source)
+  return source
+}
+
+/**
+ * fork：实时决策现在是否可用。本地计算不需要 Key；
+ * 选了线上但没配 Key 时也会自动改用本地计算，所以始终可用。
+ */
+export const isLiveAdvisorAvailable = (): boolean => true
 
 export async function collectLiveAdvisorSnapshot(options?: {
   fallbackChampionId?: number | null
@@ -219,17 +241,8 @@ export async function analyzeLiveMatch(
   logger.info('[live-advisor] analyze requested', { phase, useSampleMatch })
 
   const apiKey = keyStore.readPlainKey()
-  if (!apiKey) {
-    logger.warn('[live-advisor] analyze blocked: missing API key', {
-      useSampleMatch,
-      fallbackChampionId: options.fallbackChampionId ?? null,
-    })
-    return {
-      success: false,
-      errorCode: 'missing_api_key',
-      error: 'Please configure your personal aramgg API key first.',
-    }
-  }
+  // fork：选了本地计算，或选了线上但没有 Key，都走本机引擎。
+  const useLocal = getLiveAdvisorSource() === 'local' || !apiKey
 
   const snapshot = capturedSnapshot ?? (await collectLiveAdvisorSnapshot({
     fallbackChampionId: options.fallbackChampionId,
@@ -251,6 +264,8 @@ export async function analyzeLiveMatch(
       error: 'No active match or champion selected.',
     }
   }
+
+  if (useLocal || !apiKey) return analyzeLiveMatchLocally(snapshot, options)
 
   const candidateOverride = Array.isArray(options.candidateAugmentsOverride)
     ? options.candidateAugmentsOverride
@@ -292,6 +307,9 @@ export async function analyzeLiveMatch(
     logger.info('[live-advisor] analyze succeeded', logPayload)
   } else {
     logger.warn('[live-advisor] analyze failed', logPayload)
+    // fork：线上失败（额度用完、服务器超时等）时用本地计算兜底，保证局内总有结果。
+    const local = await analyzeLiveMatchLocally(snapshot, options)
+    if (local.success) return local
   }
 
   return result

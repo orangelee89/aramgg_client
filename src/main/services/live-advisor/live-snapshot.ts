@@ -1,5 +1,7 @@
 import type { SupportedDataLocale } from '../../../shared/ipc-contract.ts'
 import type {
+  LiveAdvisorCombatant,
+  LiveAdvisorCombatSnapshot,
   LiveAdvisorMatchSnapshot,
   LiveAdvisorRequestInput,
   LiveAdvisorSamplePreset,
@@ -9,6 +11,7 @@ import { MAX_LIVE_ADVISOR_OWNED_AUGMENTS } from '../../../shared/live-advisor-ty
 import {
   buildChampionLookup,
   extractPlayerItemIds,
+  extractPlayerDeaths,
   extractPlayerKills,
   findLocalPlayerIndex,
   formatChampionLabel,
@@ -35,6 +38,15 @@ export interface LiveSnapshotDiagnostics {
 }
 
 const IGNORED_ENEMY_ITEM_IDS = new Set([2052, 220013, 3340, 3363, 3364])
+
+const readLevel = (value: unknown): number => {
+  const level = Number(value)
+  return Number.isFinite(level) && level >= 1 ? Math.min(Math.floor(level), 18) : 1
+}
+const readStat = (value: unknown): number | null => {
+  const stat = Number(value)
+  return typeof value === 'number' && Number.isFinite(stat) ? stat : null
+}
 
 export function readLiveAdvisorPlayer(data: unknown) {
   if (!isRecord(data) || !isRecord(data.gameData) || data.gameData.gameMode !== 'KIWI' || !isRecord(data.activePlayer)) return null
@@ -114,12 +126,15 @@ export function buildSnapshotWithDiagnostics(params: {
   const allyIds: number[] = []
   const enemyIds: number[] = []
   const enemyRawItems: number[] = []
+  const enemyCombatants: LiveAdvisorCombatant[] = []
+  const allyDeaths: number[] = []
   let allyKills = 0
   let enemyKills = 0
 
   allPlayers.forEach((player, index) => {
     const team = String(player.team ?? '').trim().toUpperCase()
     const isAlly = myTeam ? team === myTeam : index === localIndex
+    if (isAlly && index !== localIndex) allyDeaths.push(extractPlayerDeaths(player))
     if (isAlly) allyKills += extractPlayerKills(player)
     else enemyKills += extractPlayerKills(player)
     if (index === localIndex) return
@@ -130,7 +145,14 @@ export function buildSnapshotWithDiagnostics(params: {
       if (raw) diagnostics.unresolvedRawChampions.push(raw)
     }
     if (!isAlly) {
-      enemyRawItems.push(...extractPlayerItemIds(player).filter((id) => !IGNORED_ENEMY_ITEM_IDS.has(id)))
+      const itemIds = extractPlayerItemIds(player).filter((id) => !IGNORED_ENEMY_ITEM_IDS.has(id))
+      enemyRawItems.push(...itemIds)
+      enemyCombatants.push({
+        championId: entry?.championId ?? null,
+        level: readLevel(player.level),
+        itemIds: itemIds.slice(0, 8),
+        kills: extractPlayerKills(player),
+      })
     }
   })
 
@@ -145,6 +167,21 @@ export function buildSnapshotWithDiagnostics(params: {
   const rawTime = Number(gameData.gameTime)
   const gameTimeSeconds = Number.isFinite(rawTime) && rawTime >= 0 ? Math.floor(rawTime) : null
   const killsDiff = myTeam ? allyKills - enemyKills : null
+  const activeStats = isRecord(activePlayer.championStats) ? activePlayer.championStats : {}
+  const combat: LiveAdvisorCombatSnapshot = {
+    me: {
+      level: readLevel(activePlayer.level ?? localPlayer.level),
+      itemIds: extractPlayerItemIds(localPlayer).slice(0, 8),
+      armor: readStat(activeStats.armor),
+      magicResist: readStat(activeStats.magicResist),
+      maxHealth: readStat(activeStats.maxHealth),
+      attackDamage: readStat(activeStats.attackDamage),
+      abilityPower: readStat(activeStats.abilityPower),
+      deaths: extractPlayerDeaths(localPlayer),
+    },
+    allyAverageDeaths: allyDeaths.length ? allyDeaths.reduce((sum, value) => sum + value, 0) / allyDeaths.length : null,
+    enemies: enemyCombatants.slice(0, 5),
+  }
   const request: LiveAdvisorRequestInput = {
     myChampion: myChampionId,
     ...(allyChampions.length > 0 ? { allyChampions } : {}),
@@ -169,6 +206,7 @@ export function buildSnapshotWithDiagnostics(params: {
       capturedAt: params.now ?? Date.now(),
       locale: params.locale,
       request,
+      combat,
       summary: {
         myChampionId, myChampionName: formatChampionLabel(myEntry), allyCount: allyChampions.length,
         enemyCount: enemyChampions.length, myItemCount: myItems.length, enemyItemCount: enemyKeyItems.length,

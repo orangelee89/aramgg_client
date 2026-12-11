@@ -7,7 +7,7 @@
 import { screen, type Rectangle } from 'electron'
 import type { GameflowPhase } from '../../shared/ipc-contract.ts'
 import type { LiveAdvisorInGamePrefs } from '../../shared/live-advisor-types.ts'
-import { hasLiveAdvisorApiKey } from '../services/live-advisor/service.ts'
+import { getLiveAdvisorSource, isLiveAdvisorAvailable, setLiveAdvisorSource } from '../services/live-advisor/service.ts'
 import {
     analyzeLiveAdvisorManually,
     setLiveAdvisorInGameListener,
@@ -41,6 +41,7 @@ let drag: { offset: WindowPosition; start: WindowPosition; moved: boolean; timer
 
 export function getLiveAdvisorInGamePrefs(): LiveAdvisorInGamePrefs {
     return {
+        localEngine: getLiveAdvisorSource() === 'local',
         deathPopup: store.get(DEATH_POPUP_KEY) !== false,
         inGameButton: store.get(IN_GAME_BUTTON_KEY) !== false,
     }
@@ -48,6 +49,7 @@ export function getLiveAdvisorInGamePrefs(): LiveAdvisorInGamePrefs {
 
 export function setLiveAdvisorInGamePrefs(input: unknown): LiveAdvisorInGamePrefs {
     const patch = (input && typeof input === 'object' ? input : {}) as Partial<LiveAdvisorInGamePrefs>
+    if (typeof patch.localEngine === 'boolean') setLiveAdvisorSource(patch.localEngine ? 'local' : 'online')
     if (typeof patch.deathPopup === 'boolean') store.set(DEATH_POPUP_KEY, patch.deathPopup)
     if (typeof patch.inGameButton === 'boolean') store.set(IN_GAME_BUTTON_KEY, patch.inGameButton)
     refreshAdvisorButton()
@@ -63,7 +65,7 @@ function handleEvent(event: LiveAdvisorInGameEvent): void {
     }
     if (event.type === 'triggers') {
         if (event.triggers.includes('respawn')) hideAdvisorQuickGuide()
-        if (event.triggers.includes('death') && getLiveAdvisorInGamePrefs().deathPopup && hasLiveAdvisorApiKey()) {
+        if (event.triggers.includes('death') && getLiveAdvisorInGamePrefs().deathPopup && isLiveAdvisorAvailable()) {
             void showAdvisorQuickGuide(DEATH_HOLD_MS).then(result => {
                 if (!result.success) logger.debug('[live-advisor] death quick guide skipped', result.error)
             })
@@ -89,7 +91,7 @@ function savedButtonBounds(): Rectangle {
 
 export function shouldShowAdvisorButton(): boolean {
     return process.platform === 'win32' && phase === 'InProgress' &&
-        getLiveAdvisorInGamePrefs().inGameButton && hasLiveAdvisorApiKey()
+        getLiveAdvisorInGamePrefs().inGameButton && isLiveAdvisorAvailable()
 }
 
 /** 阶段、开关或 Key 变化时调用。 */
@@ -150,7 +152,7 @@ export function handleAdvisorButtonPointer(action: unknown): void {
 }
 
 async function analyzeFromButton(): Promise<void> {
-    if (phase !== 'InProgress' || !hasLiveAdvisorApiKey()) return
+    if (phase !== 'InProgress' || !isLiveAdvisorAvailable()) return
     const shown = await showAdvisorQuickGuide(BUTTON_WAIT_MS)
     if (!shown.success) logger.debug('[live-advisor] button quick guide skipped', shown.error)
     const result = await analyzeLiveAdvisorManually({})

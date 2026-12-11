@@ -1,0 +1,188 @@
+/**
+ * fork：本地智能推荐的数据适配层——把本机已有的英雄/海克斯/装备统计和官方静态数值喂给纯引擎，
+ * 返回和线上「实时决策」同一格式的结果。全程不消耗额度，不向任何服务器发送对局信息。
+ */
+import type {
+  LiveAdvisorAnalyzeOptions,
+  LiveAdvisorAnalyzeResult,
+  LiveAdvisorMatchSnapshot,
+} from '../../../shared/live-advisor-types.ts'
+import {
+  loadAugmentDetail,
+  loadChampionAugments,
+  loadChampionAugmentTrios,
+  loadChampionBuild,
+  loadChampionRoster,
+  loadItems,
+} from '../../data-loader.ts'
+import logger from '../../modules/logger.ts'
+import {
+  computeLocalAdvice,
+  type LocalAdvisorAugmentStat,
+  type LocalAdvisorItemMeta,
+  type LocalAdvisorItemStat,
+  type LocalAdvisorLocale,
+} from './engine.ts'
+import { configureLocalAdvisorStaticData, getLocalAdvisorStaticData } from './static-data.ts'
+import path from 'node:path'
+import { getAppDataDir } from '../../modules/app-paths.ts'
+
+// 官方静态数值缓存到运行时数据目录，下次启动不用重新下载；取目录失败时只是不落盘。
+configureLocalAdvisorStaticData({
+  cacheDir: () => {
+    try { return path.join(getAppDataDir(), 'local-advisor') } catch { return '' }
+  },
+})
+
+const num = (value: unknown): number | null => {
+  const parsed = Number(value)
+  return value != null && Number.isFinite(parsed) ? parsed : null
+}
+const positive = (value: unknown): number | null => {
+  const parsed = num(value)
+  return parsed != null && parsed > 0 ? parsed : null
+}
+const localized = (value: unknown): string =>
+  typeof value === 'string' ? value : String((value as any)?.zh_cn ?? (value as any)?.zh_CN ?? (value as any)?.en_us ?? '')
+
+/** 把一个英雄的多套出装统计合并成「单件装备」的场次/胜率（核心装按出装组合拆开累加）。 */
+export function collectItemStats(build: any): LocalAdvisorItemStat[] {
+  const merged = new Map<number, { games: number; wins: number; pickRate: number; core: boolean; winRate: number | null }>()
+  const add = (id: number, record: any, core: boolean) => {
+    if (!Number.isSafeInteger(id) || id <= 0) return
+    const games = positive(record?.games) ?? 0
+    const winRate = positive(record?.winRate)
+    const entry = merged.get(id) ?? { games: 0, wins: 0, pickRate: 0, core: false, winRate: null }
+    entry.games += games
+    if (winRate != null) entry.wins += games * winRate
+    if (winRate != null && entry.winRate == null) entry.winRate = winRate
+    entry.pickRate = Math.max(entry.pickRate, positive(record?.pickRate) ?? 0)
+    entry.core = entry.core || core
+    merged.set(id, entry)
+  }
+  const builds = Array.isArray(build?.builds) && build.builds.length ? build.builds : build ? [build] : []
+  for (const entry of builds) {
+    for (const key of ['coreItems', 'fullItems', 'itemExtensions'] as const) {
+      for (const record of entry?.[key] ?? []) {
+        for (const id of record?.itemIds ?? []) add(Number(id), record, key === 'coreItems')
+      }
+    }
+    for (const record of entry?.situationalItems ?? []) add(Number(record?.id ?? record?.itemId), record, false)
+  }
+  return [...merged.entries()].map(([id, entry]) => ({
+    id,
+    games: entry.games || null,
+    winRate: entry.games > 0 && entry.wins > 0 ? entry.wins / entry.games : entry.winRate,
+    pickRate: entry.pickRate || null,
+    core: entry.core,
+  }))
+}
+
+export async function analyzeLiveMatchLocally(
+  snapshot: LiveAdvisorMatchSnapshot,
+  options: LiveAdvisorAnalyzeOptions = {},
+): Promise<LiveAdvisorAnalyzeResult> {
+  const startedAt = Date.now()
+  try {
+    const locale = snapshot.locale
+    const championId = snapshot.request.myChampion
+    const candidateOverride = Array.isArray(options.candidateAugmentsOverride)
+      ? options.candidateAugmentsOverride.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0).slice(0, 4)
+      : []
+    const effective: LiveAdvisorMatchSnapshot = candidateOverride.length
+      ? { ...snapshot, request: { ...snapshot.request, candidateAugments: candidateOverride } }
+      : snapshot
+
+    const [roster, augmentStats, augmentBase, trios, build, items, staticData] = await Promise.all([
+      loadChampionRoster(locale).catch(() => []),
+      loadChampionAugments(championId, locale),
+      loadAugmentDetail(locale).catch(() => ({} as Record<string, any>)),
+      loadChampionAugmentTrios(championId, locale),
+      loadChampionBuild(championId, locale),
+      loadItems(locale).catch(() => []),
+      getLocalAdvisorStaticData().catch(() => null),
+    ])
+
+    const rolesByChampionId: Record<number, string[]> = {}
+    let me: any = null
+    for (const entry of roster as any[]) {
+      const id = Number(entry?.championId ?? entry?.id)
+      if (!Number.isSafeInteger(id) || id <= 0) continue
+      rolesByChampionId[id] = Array.isArray(entry.roles) ? entry.roles.map(String) : []
+      if (id === championId) me = entry
+    }
+
+    const augments: Record<number, LocalAdvisorAugmentStat> = {}
+    const ids = new Set<string>([...Object.keys(augmentStats), ...effective.request.candidateAugments?.map(String) ?? []])
+    for (const key of ids) {
+      const id = Number(key)
+      const stats = augmentStats[key]
+      const base = augmentBase[key]
+      if (!stats && !base) continue
+      augments[id] = {
+        name: base?.name ?? key,
+        rarity: base?.rarity != null ? String(base.rarity) : null,
+        iconUrl: base?.iconUrl ?? null,
+        winRate: positive(stats?.win_rate),
+        pickRate: positive(stats?.pick_rate),
+        games: positive(stats?.num_games),
+        tier: num(stats?.tier),
+        rank: num(stats?.rank),
+      }
+    }
+
+    const itemMeta: Record<number, LocalAdvisorItemMeta> = {}
+    for (const item of items as any[]) {
+      const id = Number(item?.id)
+      if (!Number.isSafeInteger(id) || id <= 0) continue
+      itemMeta[id] = {
+        name: localized(item.name) || String(id),
+        iconUrl: item.iconUrl ?? null,
+        priceTotal: positive(item.priceTotal),
+        from: Array.isArray(item.from) ? item.from.map(Number).filter((value: number) => Number.isSafeInteger(value) && value > 0) : [],
+        categories: Array.isArray(item.categories) ? item.categories.map(String) : [],
+      }
+    }
+
+    const data = computeLocalAdvice({
+      snapshot: effective,
+      locale: locale as LocalAdvisorLocale,
+      champion: {
+        id: championId,
+        name: me?.nameCN || snapshot.summary.myChampionName || String(championId),
+        alias: me?.alias || '',
+        roles: rolesByChampionId[championId] ?? [],
+        winRate: positive(me?.winRate),
+      },
+      rolesByChampionId,
+      augments,
+      trios: (trios as any[]).map((trio) => ({
+        augmentIds: (trio?.augmentIds ?? []).map(Number).filter((id: number) => Number.isSafeInteger(id) && id > 0),
+        winRate: positive(trio?.winRate),
+        games: positive(trio?.games),
+      })),
+      itemStats: collectItemStats(build),
+      itemMeta,
+      staticData,
+      mode: options.mode ?? 'both',
+      maxNextItems: options.maxNextItems ?? 3,
+      gamePatch: build?.patch || me?.version || null,
+      dataVersion: staticData?.version ?? null,
+      startedAt,
+    })
+    logger.info('[local-advisor] analyze succeeded', {
+      durationMs: Date.now() - startedAt,
+      champion: championId,
+      damageType: data.champion.damageType,
+      confidence: data.meta.confidence,
+      staticVersion: staticData?.version ?? null,
+      enemyProfile: data.matchSummary.enemyProfile,
+      nextItems: data.itemRecommendation?.nextItems.map((item) => `${item.id}:${item.score}:${item.priority}`) ?? [],
+      augments: data.augmentRecommendation?.candidates.map((item) => `${item.id}:${item.totalScore}`) ?? [],
+    })
+    return { success: true, data, snapshot: effective }
+  } catch (error) {
+    logger.warn('[local-advisor] analyze failed', { error: (error as Error).message })
+    return { success: false, errorCode: 'upstream_error', error: (error as Error).message, snapshot }
+  }
+}

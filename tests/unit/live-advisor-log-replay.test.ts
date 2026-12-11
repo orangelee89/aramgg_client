@@ -74,6 +74,7 @@ vi.mock('../../src/main/services/live-advisor/service.ts', () => ({
   analyzeLiveMatch: m.analyze,
   collectLiveAdvisorSnapshot: m.snapshot,
   hasLiveAdvisorApiKey: () => true,
+  isLiveAdvisorAvailable: () => true,
 }))
 
 import { analyzeLiveAdvisorManually, getLiveAdvisorSession, setLiveAdvisorGameflow } from '../../src/main/services/live-advisor/session.ts'

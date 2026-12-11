@@ -40,6 +40,7 @@ vi.mock('../../src/main/services/lcu/lcu-service.ts', () => ({
 }))
 vi.mock('../../src/main/services/live-advisor/service.ts', () => ({
   analyzeLiveMatch: m.analyze, collectLiveAdvisorSnapshot: m.snapshot, hasLiveAdvisorApiKey: () => m.keyConfigured,
+  isLiveAdvisorAvailable: () => m.keyConfigured,
 }))
 
 import {

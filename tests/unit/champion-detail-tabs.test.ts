@@ -151,7 +151,8 @@ describe('champion detail tabs', () => {
     await tabs[1].trigger('click')
     const panel = view.getComponent(LiveAdvisorPanel)
     const analyzeButton = () => panel.findAll('button').find(button => button.text() === '分析当前局势')!
-    expect(analyzeButton().attributes('disabled')).toBeDefined()
+    // fork：本地计算不需要 Key，没配 Key 时按钮也可用。
+    expect(analyzeButton().attributes('disabled')).toBeUndefined()
 
     const keyChanged = handlers.get('live-advisor-key-status-changed')!
     keyChanged({ ...noKey, configured: true, maskedKey: 'hx_live_****1234', storageMode: 'safeStorage' })
@@ -166,7 +167,7 @@ describe('champion detail tabs', () => {
     expect(panel.get('[role="alert"]').text()).toContain('暂时读不到实时对局数据')
     keyChanged(noKey)
     await flushPromises()
-    expect(analyzeButton().attributes('disabled')).toBeDefined()
+    expect(analyzeButton().attributes('disabled')).toBeUndefined()
 
     handlers.get('for-popup')!({ championId: 103, presentation: 'tab-guide' })
     await flushPromises()
