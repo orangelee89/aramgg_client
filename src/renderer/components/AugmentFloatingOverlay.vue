@@ -26,7 +26,7 @@
         >
           <div v-if="!augment.missing && isTopPick(augment, index)" class="top-pick-badge">
             <span>*</span>
-            {{ t('augment.priority') }}
+            {{ isLiveTopPick ? t('liveAdvisor.inGame.livePick') : t('augment.priority') }}
           </div>
 
           <div class="augment-icon-frame">
@@ -77,6 +77,7 @@ import { electronAPI } from '../native/electron-api.ts'
 import { sortAugmentsByDetectedOrder } from '../service/augment-order.js'
 import {
   getAugmentKey,
+  getLiveAdvisorBestAugmentId,
   getTopPickKey,
   mergeWinrateWithDetectedSlots
 } from '../service/augment-display.js'
@@ -102,7 +103,17 @@ let overlayRequestId = 0
 const previewAugments = computed(() => displayAugments.value.slice(0, MAX_AUGMENT_SLOT_COUNT))
 
 const highlightMode = ref(DEFAULT_AUGMENT_HIGHLIGHT_MODE)
-const topPickKey = computed(() => getTopPickKey(previewAugments.value, highlightMode.value))
+// fork：有本局实时决策结果时按实时结果高光，否则按用户选的胜率/选取率模式。
+const liveAdvisorSession = ref(null)
+const liveBestIndex = computed(() => {
+  const bestId = getLiveAdvisorBestAugmentId(previewAugments.value, liveAdvisorSession.value)
+  if (bestId == null) return -1
+  return previewAugments.value.findIndex(augment => !augment?.missing && Number(augment?.augmentId ?? augment?.id) === bestId)
+})
+const isLiveTopPick = computed(() => liveBestIndex.value >= 0)
+const topPickKey = computed(() => isLiveTopPick.value
+  ? getAugmentKey(previewAugments.value[liveBestIndex.value], liveBestIndex.value)
+  : getTopPickKey(previewAugments.value, highlightMode.value))
 
 const loadHighlightMode = async () => {
   try {
@@ -182,6 +193,7 @@ const getTopPickDiagnostics = () => {
     name: augment?.name || null,
     recommendScore: augment?.recommendScore ?? null,
     highlightMode: highlightMode.value,
+    live: isLiveTopPick.value,
   }
 }
 
@@ -429,6 +441,13 @@ const closeOverlay = (reason = 'manual') => {
 onMounted(() => {
   console.log('🔧 [FloatingOverlay] 组件已挂载')
   loadHighlightMode()
+
+  unsubscribeEvents.push(electronAPI.events.on('live-advisor-session-changed', (session) => {
+    liveAdvisorSession.value = session || null
+  }))
+  electronAPI.liveAdvisor?.getSession?.()
+    .then((session) => { liveAdvisorSession.value = session || null })
+    .catch(() => {})
 
   unsubscribeEvents.push(electronAPI.events.on('augment-highlight-mode-changed', (payload) => {
     highlightMode.value = normalizeAugmentHighlightMode(payload?.mode)
