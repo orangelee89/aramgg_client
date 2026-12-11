@@ -18,7 +18,9 @@ import {
 } from '../security/renderer-origin.ts'
 import store from './app-store.ts'
 import {
+    fitWindowBoundsToWorkArea,
     fitWindowPositionToWorkArea,
+    parseWindowBounds,
     parseWindowPosition,
     type WindowPosition,
 } from './window-position.ts'
@@ -77,6 +79,8 @@ const matchDetailInflight = new Map<string, Promise<void>>()
 const matchDetailOwners = new Map<WebContents, OwnedMatchDetailSnapshot>()
 
 const MAIN_WINDOW_SIZE = { width: 472, height: 752 }
+const MAIN_WINDOW_MIN_SIZE = { width: 380, height: 520 }
+const MAIN_WINDOW_BOUNDS_KEY = 'windows.mainWindowBounds'
 const POPUP_WINDOW_SIZE = { width: 360, height: 640 }
 const IN_GAME_WINDOW_SIZE = { width: 336, height: 540 }
 const QUICK_GUIDE_WINDOW_SIZE = { width: 304, height: 432 }
@@ -108,7 +112,25 @@ const MIME_TYPES: Record<string, string> = {
     '.woff2': 'font/woff2',
 }
 
+function getMainWindowMinSize(area: Rectangle) {
+    return {
+        width: Math.min(MAIN_WINDOW_MIN_SIZE.width, area.width),
+        height: Math.min(MAIN_WINDOW_MIN_SIZE.height, area.height),
+    }
+}
+
 function getMainWindowBounds(): Rectangle {
+    // 用户拖动/缩放过主窗口就恢复上次的矩形，并收进当前显示器工作区（显示器可能已拔掉或换分辨率）
+    const saved = parseWindowBounds(store.get(MAIN_WINDOW_BOUNDS_KEY))
+    if (saved) {
+        const savedDisplay = screen.getDisplayNearestPoint({
+            x: saved.x + Math.round(saved.width / 2),
+            y: saved.y + Math.round(saved.height / 2),
+        })
+        const savedArea = savedDisplay.workArea || savedDisplay.bounds
+        return fitWindowBoundsToWorkArea(saved, getMainWindowMinSize(savedArea), savedArea)
+    }
+
     const display = screen.getPrimaryDisplay()
     const area = display.workArea || display.bounds
     const width = Math.min(MAIN_WINDOW_SIZE.width, area.width)
@@ -121,6 +143,16 @@ function getMainWindowBounds(): Rectangle {
         x: Math.max(area.x + 20, rightAlignedX),
         y: area.y + Math.max(20, Math.round((area.height - height) / 2)),
     }
+}
+
+function saveMainWindowBounds(): void {
+    const window = mainWindow
+    if (!window || window.isDestroyed() || window.isMinimized() || window.isFullScreen()) {
+        return
+    }
+
+    // 最大化时记住还原后的矩形，避免下次启动变成一个铺满屏幕的普通窗口
+    store.set(MAIN_WINDOW_BOUNDS_KEY, { ...window.getNormalBounds() })
 }
 
 function getDisplayForMainWindow() {
@@ -734,8 +766,13 @@ export const createMainWindow = async (
     const webPreferences = getWebPreferences(isDev)
     const bounds = getMainWindowBounds()
 
+    const minSize = getMainWindowMinSize(bounds)
+
     mainWindow = new BrowserWindow({
         ...bounds,
+        minWidth: minSize.width,
+        minHeight: minSize.height,
+        resizable: true,
         frame: false,
         webPreferences,
         title: '斑马小镇',
@@ -774,6 +811,14 @@ export const createMainWindow = async (
             augmentSidePanelWindow.close()
         }
     })
+
+    if (process.platform === 'linux') {
+        // Linux 没有 moved/resized，改在关闭前保存一次，避免拖动过程中高频写盘
+        window.on('close', saveMainWindowBounds)
+    } else {
+        window.on('moved', saveMainWindowBounds)
+        window.on('resized', saveMainWindowBounds)
+    }
 
     window.on('closed', () => {
         logger.info('Main window closed')

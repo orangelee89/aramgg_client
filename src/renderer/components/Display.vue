@@ -1122,9 +1122,11 @@ onBeforeUnmount(() => {
 }
 
 .hex-window {
-    width: min(440px, 100%);
-    height: min(720px, calc(100dvh - 32px));
-    min-height: 480px;
+    /* 跟随窗口大小铺满（主窗口可拖动缩放，最小尺寸由主进程限制），不再固定 440x720 */
+    width: 100%;
+    height: calc(100dvh - 32px);
+    min-width: 0;
+    min-height: 0;
     position: relative;
     display: flex;
     flex-direction: column;
@@ -1217,6 +1219,7 @@ onBeforeUnmount(() => {
 .home-overview-bar {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     justify-content: space-between;
     gap: 10px;
     padding: 10px 12px;
@@ -1300,6 +1303,7 @@ onBeforeUnmount(() => {
     position: relative;
     flex: 1;
     min-height: 0;
+    min-width: 0;
     display: flex;
 }
 
@@ -1307,11 +1311,15 @@ onBeforeUnmount(() => {
     position: relative;
     z-index: 1;
     flex: 1;
+    /* 卡片按可用宽度自动换行分栏：每张至少 340px，窄窗口单列，变宽后 2 栏、3 栏……，行内等分剩余宽度 */
     display: flex;
-    flex-direction: column;
+    flex-flow: row wrap;
+    align-content: flex-start;
+    align-items: flex-start;
     gap: 12px;
     min-height: 0;
     min-width: 0;
+    overflow-x: hidden;
     overflow-y: auto;
     padding: 16px;
     background:
@@ -1320,7 +1328,23 @@ onBeforeUnmount(() => {
 }
 
 .hex-scroll > * {
-    flex: 0 0 auto;
+    flex: 1 1 340px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+/* 标题条、开发者工具整行通栏；战绩/英雄榜是单块内容，通栏并限制最大宽度避免超宽难读 */
+.hex-scroll > .home-overview-bar,
+.hex-scroll > .dev-tools,
+.hex-scroll > .match-history-panel,
+.hex-scroll > .analysis-panel {
+    flex-basis: 100%;
+}
+
+.hex-scroll > .match-history-panel,
+.hex-scroll > .analysis-panel {
+    max-width: 1280px;
+    margin-inline: auto;
 }
 
 .status-strip,
@@ -1338,6 +1362,7 @@ onBeforeUnmount(() => {
 
 .status-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
@@ -1507,7 +1532,7 @@ onBeforeUnmount(() => {
 
 .status-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
     gap: 6px;
 }
 
@@ -1815,7 +1840,9 @@ onBeforeUnmount(() => {
     margin-top: 8px;
     padding: 8px 9px;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    overflow-wrap: anywhere;
     gap: 8px;
     border-radius: 4px;
     font-size: 11px;
@@ -2087,7 +2114,7 @@ onBeforeUnmount(() => {
 
 .test-controls {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr));
     gap: 8px;
 }
 
@@ -2348,6 +2375,7 @@ onBeforeUnmount(() => {
 }
 
 .changelog-modal {
+    width: min(560px, 100%);
     max-height: min(620px, calc(100% - 36px));
     display: flex;
     flex-direction: column;
@@ -2565,7 +2593,6 @@ onBeforeUnmount(() => {
     }
 
     .hex-window {
-        width: 100%;
         height: 100dvh;
         border-radius: 0;
         border-left: none;

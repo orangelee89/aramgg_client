@@ -126,7 +126,7 @@ onBeforeUnmount(() => { active = false; requestSequence += 1; openSequence += 1 
         <button v-if="keyword" type="button" class="analysis-control h-8 shrink-0 px-2" @click="keyword = ''">{{ t('championRankings.clearSearch') }}</button>
       </div>
       <p class="my-2 text-[11px] text-muted-foreground" aria-live="polite">{{ t('championRankings.count', { count: rows.length, total: data.champions.length }) }}</p>
-      <div class="analysis-inset max-h-96 overflow-y-auto">
+      <div class="analysis-inset max-h-[max(24rem,calc(100dvh_-_27rem))] overflow-y-auto">
         <table class="analysis-table w-full table-fixed border-collapse text-[11px] tabular-nums">
           <colgroup><col class="w-[42%]" /><col class="w-[14%]" /><col class="w-[22%]" /><col class="w-[22%]" /></colgroup>
           <thead class="sticky top-0 z-10">
