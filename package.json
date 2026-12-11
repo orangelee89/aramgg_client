@@ -94,7 +94,7 @@
         }
       ],
       "icon": "public/icon.ico",
-      "artifactName": "aramgg_banma_city Setup ${version}.${ext}"
+      "artifactName": "aramgg_banma_city-Setup-${version}-win-x64.${ext}"
     },
     "nsis": {
       "oneClick": false,
