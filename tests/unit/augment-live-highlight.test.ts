@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getLiveAdvisorBestAugmentId, getTopPickKey } from '../../src/renderer/service/augment-display.js'
+import { getLiveAdvisorBestAugmentId, getLiveHighlightState, getTopPickKey } from '../../src/renderer/service/augment-display.js'
 
 const cards = [{ id: 1344 }, { id: 1194 }, { id: 1323 }]
 const session = (candidates: Array<{ id: number; totalScore: number; found?: boolean }>, bestId: number | null = null, success = true) => ({
@@ -39,5 +39,26 @@ describe('getLiveAdvisorBestAugmentId', () => {
   it('falls back to win rate in live mode when no live result is usable', () => {
     const withRates = [{ id: 1, winRate: 0.4 }, { id: 2, winRate: 0.6 }, { id: 3, winRate: 0.5 }]
     expect(getTopPickKey(withRates, 'live')).toBe(2)
+  })
+})
+
+describe('getLiveHighlightState', () => {
+  const good = session([{ id: 1344, totalScore: 65 }, { id: 1194, totalScore: 39 }, { id: 1323, totalScore: 38 }], 1344)
+
+  it('is live as soon as the result covers the current cards', () => {
+    expect(getLiveHighlightState({ augments: cards, session: good, keyConfigured: true })).toBe('live')
+  })
+
+  it('waits without a gold frame while the result is pending or stale', () => {
+    expect(getLiveHighlightState({ augments: cards, session: null, keyConfigured: true })).toBe('waiting')
+    expect(getLiveHighlightState({ augments: [{ id: 1 }, { id: 2 }, { id: 3 }], session: good, keyConfigured: true, sawAnalyzing: true })).toBe('waiting')
+    // 上一次（别的触发）失败的旧结果，在这一组开始分析前不算失败
+    expect(getLiveHighlightState({ augments: cards, session: { analyzing: false, result: { success: false } }, keyConfigured: true })).toBe('waiting')
+  })
+
+  it('falls back to win rate without a key, on failure, or on timeout', () => {
+    expect(getLiveHighlightState({ augments: cards, session: null, keyConfigured: false })).toBe('fallback')
+    expect(getLiveHighlightState({ augments: cards, session: { analyzing: false, result: { success: false } }, keyConfigured: true, sawAnalyzing: true })).toBe('fallback')
+    expect(getLiveHighlightState({ augments: cards, session: null, keyConfigured: true, waitedMs: 25000 })).toBe('fallback')
   })
 })

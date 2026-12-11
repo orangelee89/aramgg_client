@@ -115,6 +115,26 @@ export const getLiveAdvisorBestAugmentId = (augments = [], session = null) => {
   return best?.id ?? null
 }
 
+/** 「对局自动计算」等结果最多等多久，超时退回胜率高亮。 */
+export const LIVE_HIGHLIGHT_MAX_WAIT_MS = 25000
+
+/**
+ * fork：「对局自动计算」模式下浮窗该怎么高亮。
+ * - 'live'：实时结果已覆盖当前候选，钻石色框
+ * - 'waiting'：结果还没回来，先不高亮任何一张（不显示金色框）
+ * - 'fallback'：没配 Key / 这次分析失败 / 等超时，退回胜率高亮
+ */
+export const getLiveHighlightState = ({
+  augments = [], session = null, keyConfigured = false, sawAnalyzing = false, waitedMs = 0,
+  maxWaitMs = LIVE_HIGHLIGHT_MAX_WAIT_MS,
+} = {}) => {
+  if (getLiveAdvisorBestAugmentId(augments, session) != null) return 'live'
+  if (!keyConfigured || waitedMs >= maxWaitMs) return 'fallback'
+  const result = session?.result
+  if (sawAnalyzing && !session?.analyzing && result && !result.success) return 'fallback'
+  return 'waiting'
+}
+
 export const getTopPickKey = (augments = [], mode = undefined) => {
   const highlightMode = normalizeAugmentHighlightMode(mode)
   let bestIndex = -1

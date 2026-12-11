@@ -22,7 +22,7 @@
           v-for="(augment, index) in previewAugments"
           :key="getAugmentKey(augment, index)"
           class="augment-item"
-          :class="[`rarity-${augment.rarity || 'unknown'}`, { 'top-pick': !augment.missing && isTopPick(augment, index), 'live-pick': isLiveTopPick && !augment.missing && isTopPick(augment, index), 'empty-slot': augment.missing }]"
+          :class="[`rarity-${augment.rarity || 'unknown'}`, { 'top-pick': !augment.missing && isTopPick(augment, index), 'live-pick': isLiveTopPick && !augment.missing && isTopPick(augment, index), 'live-waiting': isLiveWaiting && !augment.missing, 'empty-slot': augment.missing }]"
         >
           <div v-if="!augment.missing && isTopPick(augment, index)" class="top-pick-badge">
             <span>*</span>
@@ -71,14 +71,16 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { X } from 'lucide-vue-next'
 import { electronAPI } from '../native/electron-api.ts'
 import { sortAugmentsByDetectedOrder } from '../service/augment-order.js'
 import {
   getAugmentKey,
   getLiveAdvisorBestAugmentId,
+  getLiveHighlightState,
   getTopPickKey,
+  LIVE_HIGHLIGHT_MAX_WAIT_MS,
   mergeWinrateWithDetectedSlots
 } from '../service/augment-display.js'
 import { getAugmentIconUrl } from '../service/cdn'
@@ -112,9 +114,39 @@ const liveBestIndex = computed(() => {
   return previewAugments.value.findIndex(augment => !augment?.missing && Number(augment?.augmentId ?? augment?.id) === bestId)
 })
 const isLiveTopPick = computed(() => liveBestIndex.value >= 0)
-const topPickKey = computed(() => isLiveTopPick.value
-  ? getAugmentKey(previewAugments.value[liveBestIndex.value], liveBestIndex.value)
-  : getTopPickKey(previewAugments.value, highlightMode.value))
+
+// 「对局自动计算」下结果没回来前不显示金色框：三张卡都先不高亮，只给一圈钻石色呼吸边表示正在算。
+const liveKeyConfigured = ref(false)
+const liveSawAnalyzing = ref(false)
+const liveWaitedMs = ref(0)
+let liveWaitTimer = null
+const liveCandidateKey = computed(() => previewAugments.value
+  .map(augment => (augment?.missing ? '' : (augment?.augmentId ?? augment?.id ?? '')))
+  .join(','))
+const liveHighlightState = computed(() => highlightMode.value !== 'live' ? 'off' : getLiveHighlightState({
+  augments: previewAugments.value,
+  session: liveAdvisorSession.value,
+  keyConfigured: liveKeyConfigured.value,
+  sawAnalyzing: liveSawAnalyzing.value,
+  waitedMs: liveWaitedMs.value,
+}))
+const isLiveWaiting = computed(() => liveHighlightState.value === 'waiting')
+watch(liveCandidateKey, () => {
+  // 候选变了（新一轮或重随）：重新开始等这一组的结果。
+  liveSawAnalyzing.value = liveAdvisorSession.value?.analyzing === true
+  liveWaitedMs.value = 0
+  if (liveWaitTimer) clearTimeout(liveWaitTimer)
+  liveWaitTimer = setTimeout(() => { liveWaitedMs.value = LIVE_HIGHLIGHT_MAX_WAIT_MS }, LIVE_HIGHLIGHT_MAX_WAIT_MS)
+})
+watch(() => liveAdvisorSession.value?.analyzing, (analyzing) => {
+  if (analyzing) liveSawAnalyzing.value = true
+})
+
+const topPickKey = computed(() => {
+  if (isLiveTopPick.value) return getAugmentKey(previewAugments.value[liveBestIndex.value], liveBestIndex.value)
+  if (isLiveWaiting.value) return null
+  return getTopPickKey(previewAugments.value, highlightMode.value)
+})
 
 const loadHighlightMode = async () => {
   try {
@@ -195,6 +227,7 @@ const getTopPickDiagnostics = () => {
     recommendScore: augment?.recommendScore ?? null,
     highlightMode: highlightMode.value,
     live: isLiveTopPick.value,
+    liveState: liveHighlightState.value,
   }
 }
 
@@ -446,6 +479,12 @@ onMounted(() => {
   unsubscribeEvents.push(electronAPI.events.on('live-advisor-session-changed', (session) => {
     liveAdvisorSession.value = session || null
   }))
+  unsubscribeEvents.push(electronAPI.events.on('live-advisor-key-status-changed', (status) => {
+    liveKeyConfigured.value = status?.configured === true
+  }))
+  electronAPI.liveAdvisor?.getKeyStatus?.()
+    .then((result) => { liveKeyConfigured.value = result?.data?.configured === true })
+    .catch(() => {})
   electronAPI.liveAdvisor?.getSession?.()
     .then((session) => { liveAdvisorSession.value = session || null })
     .catch(() => {})
@@ -954,6 +993,21 @@ onBeforeUnmount(() => {
 .augment-item.top-pick.live-pick {
   border-color: #9be8ff;
   box-shadow: inset 0 0 16px rgba(155, 232, 255, 0.22), 0 0 24px rgba(125, 211, 252, 0.34);
+}
+
+/* 对局自动计算：结果没回来前三张卡一圈钻石色呼吸边，不显示金色框。 */
+.augment-item.live-waiting {
+  border-color: rgba(155, 232, 255, 0.55);
+  animation: live-waiting-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes live-waiting-pulse {
+  0%, 100% { box-shadow: 0 0 0 rgba(155, 232, 255, 0); border-color: rgba(155, 232, 255, 0.3); }
+  50% { box-shadow: 0 0 16px rgba(155, 232, 255, 0.3); border-color: rgba(155, 232, 255, 0.7); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .augment-item.live-waiting { animation: none; }
 }
 
 .live-pick .top-pick-badge {
