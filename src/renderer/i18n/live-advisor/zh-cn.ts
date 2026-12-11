@@ -50,6 +50,7 @@ export const liveAdvisorZhCN = {
     deathPopup: '阵亡时自动弹出局内速查（复活后收起）',
     inGameButton: '对局中在左上角显示分析按钮（点一下分析，按住拖动）',
     buttonTitle: '实时决策：点击立即分析，按住拖动',
+    livePick: '实时推荐',
   },
   quick: {
     title: '局内速查', drag: '长按标题栏拖动', nextItem: '下一件', augments: '本轮候选海克斯',

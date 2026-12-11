@@ -50,6 +50,7 @@ export const liveAdvisorZhTW = {
     deathPopup: '陣亡時自動彈出局內速查（復活後收起）',
     inGameButton: '對局中在左上角顯示分析按鈕（點一下分析，按住拖動）',
     buttonTitle: '即時決策：點擊立即分析，按住拖動',
+    livePick: '即時推薦',
   },
   quick: {
     title: '局內速查', drag: '長按標題列拖曳', nextItem: '下一件', augments: '本輪候選增幅',

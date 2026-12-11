@@ -86,6 +86,35 @@ const getPickRatePriorityIndex = (augments) => {
  * - weighted：胜率 × 0.6 + 选取率 × 0.2 + min(场次 / 1000, 1) × 0.2 最高。
  * 胜率类模式下三张都没有胜率时退回 pickRate。
  */
+/**
+ * fork：本局实时决策给出的最佳海克斯 id。只有分析的候选正好覆盖当前浮窗里的卡时才算数，
+ * 避免上一轮/重随前的结果串到新卡上。没有可用结果返回 null，调用方回退到胜率高光。
+ */
+export const getLiveAdvisorBestAugmentId = (augments = [], session = null) => {
+  const result = session?.result
+  const recommendation = result?.success ? result.data?.augmentRecommendation : null
+  const candidates = Array.isArray(recommendation?.candidates) ? recommendation.candidates : []
+  if (!candidates.length) return null
+  const ids = augments
+    .filter(augment => augment && !augment.missing)
+    .map(augment => Number(getAugmentId(augment)))
+    .filter(Number.isFinite)
+  if (!ids.length) return null
+  const scored = candidates.filter(candidate => candidate?.found && Number.isFinite(Number(candidate.id)))
+  const advisedIds = new Set(scored.map(candidate => Number(candidate.id)))
+  if (!ids.every(id => advisedIds.has(id))) return null
+  const bestId = Number(recommendation.bestId)
+  if (Number.isFinite(bestId) && ids.includes(bestId)) return bestId
+  let best = null
+  for (const candidate of scored) {
+    const id = Number(candidate.id)
+    const score = Number(candidate.totalScore)
+    if (!ids.includes(id) || !Number.isFinite(score)) continue
+    if (!best || score > best.score) best = { id, score }
+  }
+  return best?.id ?? null
+}
+
 export const getTopPickKey = (augments = [], mode = undefined) => {
   const highlightMode = normalizeAugmentHighlightMode(mode)
   let bestIndex = -1
