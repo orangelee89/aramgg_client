@@ -505,6 +505,9 @@ onBeforeUnmount(() => {
 
 .recent-match-list {
   display: grid;
+  /* 主窗口拉宽后对局卡片自动多列，窄窗口保持单列 */
+  grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
+  align-items: start;
   gap: 7px;
   margin-top: 9px;
 }
