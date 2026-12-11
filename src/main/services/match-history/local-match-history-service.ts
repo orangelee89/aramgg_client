@@ -352,6 +352,55 @@ function markDirectEncounterPlayers(data: LocalMatchHistoryData): void {
   }
 }
 
+// fork：非官方构建永远不会上传战绩。上游为了上传会在大厅里持续爬「遇到过的玩家」的战绩并排进上传队列，
+// 在 fork 里这些数据永远用不上，却让 records-v1.json 涨到几百 MB、每次整文件序列化卡主进程 1 秒以上。
+// localOnly 模式下：不爬别人、不排上传队列、只保留本机账号参与过的对局。
+let localOnlyMode = false
+export function setLocalMatchHistoryLocalOnly(enabled: boolean): void {
+  localOnlyMode = enabled
+}
+
+export function pruneMatchHistoryForLocalOnly(data: LocalMatchHistoryData): {
+  removedGames: number
+  removedPlayers: number
+  removedOutboxEntries: number
+} {
+  const removedOutboxEntries = Object.keys(data.uploadOutbox).length
+  data.uploadOutbox = {}
+  data.uploadedGameTombstones = {}
+  const ownPuuids = new Set(
+    Object.values(data.players).filter((player) => player.isCurrentUser).map((player) => player.puuid),
+  )
+  // 还不知道本机账号是谁时不删对局，避免误删。
+  if (ownPuuids.size === 0) {
+    return { removedGames: 0, removedPlayers: 0, removedOutboxEntries }
+  }
+
+  let removedGames = 0
+  const keptPlayerKeys = new Set<string>()
+  for (const [gameKey, game] of Object.entries(data.games)) {
+    if (!game.participants.some((participant) => participant.puuid && ownPuuids.has(participant.puuid))) {
+      delete data.games[gameKey]
+      removedGames += 1
+      continue
+    }
+    for (const participant of game.participants) {
+      if (participant.puuid) {
+        keptPlayerKeys.add(getPlayerKey(game.platformId, participant.puuid))
+      }
+    }
+  }
+
+  let removedPlayers = 0
+  for (const [playerKey, player] of Object.entries(data.players)) {
+    if (!player.isCurrentUser && !keptPlayerKeys.has(playerKey)) {
+      delete data.players[playerKey]
+      removedPlayers += 1
+    }
+  }
+  return { removedGames, removedPlayers, removedOutboxEntries }
+}
+
 class LocalMatchHistoryRepository {
   private dataPromise: Promise<LocalMatchHistoryData> | null = null
   private writeTail: Promise<void> = Promise.resolve()
@@ -366,6 +415,9 @@ class LocalMatchHistoryRepository {
   }
 
   async save(data: LocalMatchHistoryData, reason = 'unspecified'): Promise<void> {
+    if (localOnlyMode) {
+      pruneMatchHistoryForLocalOnly(data)
+    }
     const compaction = compactLocalMatchHistoryData(data)
     data.updatedAt = Date.now()
     const filePath = path.join(getMatchHistoryDataDir(), 'records-v1.json')
@@ -467,7 +519,9 @@ class LocalMatchHistoryRepository {
           if (!Array.isArray(game.gameModeMutators)) {
             game.gameModeMutators = []
           }
-          queueGameForUpload(data, game)
+          if (!localOnlyMode) {
+            queueGameForUpload(data, game)
+          }
         })
         markDirectEncounterPlayers(data)
         return data
@@ -502,6 +556,18 @@ export class LocalMatchHistoryService {
     policy: MatchHistoryCollectionPolicy = DEFAULT_MATCH_HISTORY_COLLECTION_POLICY,
   ): Promise<LocalMatchHistorySummary> {
     return this.enqueue('background-batch', () => this.runBackgroundBatchInternal(policy))
+  }
+
+  /** fork：启动时把历史上攒下的别人的对局和上传队列清掉，只在确实删了东西时重写文件。 */
+  compactForLocalOnly(): Promise<{ removedGames: number; removedPlayers: number; removedOutboxEntries: number }> {
+    return this.enqueue('local-only-compact', async () => {
+      const data = await this.repository.getData()
+      const result = pruneMatchHistoryForLocalOnly(data)
+      if (result.removedGames > 0 || result.removedPlayers > 0 || result.removedOutboxEntries > 0) {
+        await this.repository.save(data, 'local-only-compact')
+      }
+      return result
+    })
   }
 
   discardUploadEntriesOutsidePatch(targetGamePatch: string): Promise<number> {
@@ -615,7 +681,7 @@ export class LocalMatchHistoryService {
       const candidates = this.getMatchedPlayerCandidates(
         data,
         data.activePlatformId || currentPlayer.platformId,
-      ).slice(0, policy.matchedPlayerLimit)
+      ).slice(0, localOnlyMode ? 0 : policy.matchedPlayerLimit)
 
       for (const candidate of candidates) {
         await wait(BACKGROUND_REQUEST_PACING_MS)
@@ -922,7 +988,7 @@ export class LocalMatchHistoryService {
     targetGamePatch: string | null,
   ): void {
     data.games[game.gameKey] = game
-    if (!targetGamePatch || isMatchHistoryGameVersionForPatch(game.gameVersion, targetGamePatch)) {
+    if (!localOnlyMode && (!targetGamePatch || isMatchHistoryGameVersionForPatch(game.gameVersion, targetGamePatch))) {
       queueGameForUpload(data, game)
     }
     if (!discoverParticipants) {

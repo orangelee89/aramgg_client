@@ -8,9 +8,10 @@ import {
   getMatchHistoryCollectionPolicy,
 } from './collection-policy.ts'
 import { logMatchHistoryDev } from './dev-diagnostics.ts'
-import { getLocalMatchHistoryService } from './local-match-history-service.ts'
+import { getLocalMatchHistoryService, setLocalMatchHistoryLocalOnly } from './local-match-history-service.ts'
 import { drainMatchHistoryUploads } from './upload/uploader.ts'
-import { MATCH_HISTORY_DISTRIBUTION_CHANNEL } from './upload/runtime-policy.ts'
+import { getMatchHistoryUploadEligibility, MATCH_HISTORY_DISTRIBUTION_CHANNEL } from './upload/runtime-policy.ts'
+import { IS_FORK_BUILD } from '../../fork-info.ts'
 
 const BACKGROUND_SYNC_START_DELAY_MS = 15 * 1000
 
@@ -113,8 +114,26 @@ export function startLocalMatchHistoryBackgroundSync(
     return
   }
 
+  // fork：不可能上传战绩的构建只保留本机账号的对局，不爬别人、不排上传队列。
+  const localOnly = IS_FORK_BUILD && !getMatchHistoryUploadEligibility({
+    isPackaged: app.isPackaged,
+    distributionChannel: MATCH_HISTORY_DISTRIBUTION_CHANNEL,
+  }).allowed
+  setLocalMatchHistoryLocalOnly(localOnly)
+
   backgroundSyncStartTimer = setTimeout(() => {
     backgroundSyncStartTimer = null
+    if (localOnly) {
+      void getLocalMatchHistoryService(getLCUServiceInstance()).compactForLocalOnly()
+        .then((result) => {
+          if (result.removedGames > 0 || result.removedOutboxEntries > 0) {
+            logger.info('[match-history] local-only compaction finished', result)
+          }
+        })
+        .catch((error) => logger.warn('[match-history] local-only compaction failed', {
+          error: error instanceof Error ? error.message : String(error),
+        }))
+    }
     void runBackgroundSync('startup')
   }, BACKGROUND_SYNC_START_DELAY_MS)
   backgroundSyncTimer = setInterval(() => {
