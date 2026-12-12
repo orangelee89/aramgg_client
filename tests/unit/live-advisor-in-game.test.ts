@@ -84,10 +84,19 @@ describe('live advisor in-game presenter', () => {
   })
 
   it('opens the quick guide on death and hides it on respawn', () => {
+    mod.setLiveAdvisorInGamePrefs({ deathPopup: true })
     emit({ type: 'triggers', triggers: ['death'] })
     expect(h.showAdvisorQuickGuide).toHaveBeenCalledWith(mod.DEATH_HOLD_MS)
     emit({ type: 'triggers', triggers: ['respawn'] })
     expect(h.hideAdvisorQuickGuide).toHaveBeenCalled()
+  })
+
+  it('keeps automatic analysis and the death popup off by default, with the button on', () => {
+    expect(mod.getLiveAdvisorInGamePrefs()).toEqual({ localEngine: false, autoAnalyze: false, deathPopup: false, inGameButton: true })
+    emit({ type: 'triggers', triggers: ['death'] })
+    expect(h.showAdvisorQuickGuide).not.toHaveBeenCalled()
+    expect(mod.setLiveAdvisorInGamePrefs({ autoAnalyze: true }).autoAnalyze).toBe(true)
+    expect(h.storeData.get('liveAdvisor.autoAnalyze')).toBe(true)
   })
 
   it('does not pop up on death when disabled or without a key', () => {

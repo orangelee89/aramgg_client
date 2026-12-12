@@ -44,7 +44,7 @@ vi.mock('../../src/main/services/live-advisor/service.ts', () => ({
 }))
 
 import {
-  applyLiveAdvisorFinalStats, deleteLiveAdvisorRecap, getLiveAdvisorRecap, getLiveAdvisorRecapToken, getLiveAdvisorSession, setLiveAdvisorGameflow,
+  analyzeLiveAdvisorManually, applyLiveAdvisorFinalStats, deleteLiveAdvisorRecap, getLiveAdvisorRecap, getLiveAdvisorRecapToken, getLiveAdvisorSession, setLiveAdvisorGameflow,
 } from '../../src/main/services/live-advisor/session.ts'
 
 const tick = (seconds = 2) => {
@@ -63,6 +63,9 @@ describe('live advisor match events', () => {
     m.clock = 30
     m.dead = false
     m.keyConfigured = true
+    // fork：自动分析默认关，这些用例测的是打开后的自动流程；默认关的行为在文件末尾单独测。
+    m.store.set('liveAdvisor.autoAnalyze', true)
+    m.store.set('liveAdvisor.deathPopup', true)
     m.snapshot.mockImplementation(async () => ({ data: {
       source: 'live-client', locale: 'zh-CN', capturedAt: Date.now(),
       request: { myChampion: 119, candidateAugments: m.candidates, myAugments: m.owned },
@@ -296,5 +299,46 @@ describe('live advisor match events', () => {
       {},
       expect.objectContaining({ request: expect.objectContaining({ candidateAugments: [1053, 2083, 1336] }) }),
     )
+  })
+
+  it('does not analyze automatically by default; only the manual button does', async () => {
+    m.store.delete('liveAdvisor.autoAnalyze')
+    m.store.delete('liveAdvisor.deathPopup')
+    m.store.set('augments.highlightMode', 'live')
+    setLiveAdvisorGameflow('InProgress')
+    await tick(0)
+
+    // 海克斯出现、重随、阵亡都不自动分析，但快照照常刷新（主界面和高亮兜底要用）
+    m.candidates = [1053, 2083, 1336]
+    for (const listener of m.listeners) listener('candidates-detected')
+    await tick()
+    m.candidates = [1053, 2083, 3078]
+    for (const listener of m.listeners) listener('candidates-detected')
+    await tick()
+    m.dead = true
+    await tick()
+    await tick()
+    expect(m.analyze).not.toHaveBeenCalled()
+    expect(getLiveAdvisorSession().snapshot?.request.candidateAugments).toEqual([1053, 2083, 3078])
+    expect(getLiveAdvisorSession().result).toBeNull()
+
+    // 点悬浮按钮：手动分析照常进行
+    m.analyze.mockImplementationOnce(async () => ({
+      success: true,
+      snapshot: { source: 'live-client', locale: 'zh-CN', capturedAt: Date.now(), request: { myChampion: 119, candidateAugments: m.candidates }, summary: {} },
+      data: { augmentRecommendation: { bestId: 3078, candidates: [] } },
+    }))
+    const manual = await analyzeLiveAdvisorManually({})
+    expect(manual.success).toBe(true)
+    expect(m.analyze).toHaveBeenCalledTimes(1)
+    expect(getLiveAdvisorSession().result?.data?.augmentRecommendation?.bestId).toBe(3078)
+
+    // 只开「阵亡自动分析」：阵亡触发一次，选海克斯仍不触发
+    m.dead = false
+    await tick()
+    m.store.set('liveAdvisor.deathPopup', true)
+    m.dead = true
+    await tick()
+    expect(m.analyze).toHaveBeenCalledTimes(2)
   })
 })

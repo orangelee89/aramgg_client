@@ -84,6 +84,9 @@ describe('live-match-advisor-2026-12-09.json real log replay', () => {
     vi.useFakeTimers()
     vi.clearAllMocks()
     m.store.clear()
+    // fork：自动分析默认关；这份真实日志是自动分析开着时录的。
+    m.store.set('liveAdvisor.autoAnalyze', true)
+    m.store.set('liveAdvisor.deathPopup', true)
     m.candidates = []
     m.owned = []
     m.listeners.clear()
