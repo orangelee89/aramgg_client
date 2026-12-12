@@ -48,6 +48,7 @@ import {
   type StoredMatchHistoryPlayer,
   type UploadedMatchHistoryTombstone,
 } from './types.ts'
+import { collectForkParticipantStats } from './fork-collector.ts'
 
 const HISTORY_PAGE_SIZE = SGP_MATCH_HISTORY_MAX_PAGE_SIZE
 const HISTORY_PAGE_OVERLAP = 20
@@ -209,6 +210,7 @@ export function normalizeGame(gamePayload: unknown, fallbackPlatformId: string, 
       stats.item5,
       stats.item6,
     ].map(asPositiveInteger).filter((itemId): itemId is number => itemId !== null)
+    const extraStats = collectForkParticipantStats(stats)
     const augmentIds = [
       stats.playerAugment1,
       stats.playerAugment2,
@@ -234,6 +236,7 @@ export function normalizeGame(gamePayload: unknown, fallbackPlatformId: string, 
       assists: asNonNegativeInteger(stats.assists),
       items: itemIds,
       augments: augmentIds,
+      ...(extraStats ? { stats: extraStats } : {}),
     })
   }
 
@@ -556,6 +559,11 @@ export class LocalMatchHistoryService {
     policy: MatchHistoryCollectionPolicy = DEFAULT_MATCH_HISTORY_COLLECTION_POLICY,
   ): Promise<LocalMatchHistorySummary> {
     return this.enqueue('background-batch', () => this.runBackgroundBatchInternal(policy))
+  }
+
+  /** fork：给匿名收集端读本机已存的对局（只读，不改存档）。 */
+  async getStoredGames(): Promise<StoredMatchHistoryGame[]> {
+    return Object.values((await this.repository.getData()).games)
   }
 
   /** fork：启动时把历史上攒下的别人的对局和上传队列清掉，只在确实删了东西时重写文件。 */

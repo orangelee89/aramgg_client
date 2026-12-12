@@ -11,7 +11,12 @@ import { logMatchHistoryDev } from './dev-diagnostics.ts'
 import { getLocalMatchHistoryService, setLocalMatchHistoryLocalOnly } from './local-match-history-service.ts'
 import { drainMatchHistoryUploads } from './upload/uploader.ts'
 import { getMatchHistoryUploadEligibility, MATCH_HISTORY_DISTRIBUTION_CHANNEL } from './upload/runtime-policy.ts'
-import { IS_FORK_BUILD } from '../../fork-info.ts'
+import path from 'node:path'
+import { FORK_MATCH_COLLECTOR_ORIGIN, IS_FORK_BUILD } from '../../fork-info.ts'
+import { getMatchHistoryDataDir } from '../../modules/app-paths.ts'
+import store from '../../modules/app-store.ts'
+import { drainForkCollector, FORK_COLLECTOR_STATE_FILE, FORK_COLLECTOR_STORE_KEY } from './fork-collector.ts'
+import type { LocalMatchHistoryService } from './local-match-history-service.ts'
 
 const BACKGROUND_SYNC_START_DELAY_MS = 15 * 1000
 
@@ -33,6 +38,30 @@ async function loadMatchHistoryConfig() {
       sensitiveValuesLogged: false,
     })
     return null
+  }
+}
+
+/**
+ * fork：把本机对局匿名上传到 fork 自己的收集端（开关在「斑马设置」，默认开）。
+ * 只在打包后的 fork 构建里生效；开发环境要测时用 BANMA_COLLECTOR_ORIGIN 指到本机。
+ * 失败只记日志，不影响战绩同步。
+ */
+async function runForkCollector(service: LocalMatchHistoryService): Promise<void> {
+  if (!IS_FORK_BUILD) return
+  try {
+    const origin = process.env.BANMA_COLLECTOR_ORIGIN || (app.isPackaged ? FORK_MATCH_COLLECTOR_ORIGIN : '')
+    const result = await drainForkCollector({
+      enabled: store.get(FORK_COLLECTOR_STORE_KEY) !== false,
+      origin,
+      games: await service.getStoredGames(),
+      statePath: path.join(getMatchHistoryDataDir(), FORK_COLLECTOR_STATE_FILE),
+      clientVersion: backgroundSyncClientVersion,
+    })
+    if (result.status === 'uploaded' || result.status === 'failed') {
+      logger.info('[fork-collector] anonymous match upload', result)
+    }
+  } catch (error) {
+    logger.debug('[fork-collector] skipped', { error: error instanceof Error ? error.message : String(error) })
   }
 }
 
@@ -75,6 +104,7 @@ async function runBackgroundSync(reason: string): Promise<void> {
         distributionChannel: MATCH_HISTORY_DISTRIBUTION_CHANNEL,
       },
     })
+    await runForkCollector(service)
     const summary = await service.getLocalSummary()
     lastBackgroundSyncCompletedAt = Date.now()
     backgroundSyncUpdatedCallback?.(summary.updatedAt)

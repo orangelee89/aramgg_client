@@ -1,0 +1,14 @@
+{
+  // fork：斑马小镇对局数据收集端（Cloudflare Worker + D1）。只收匿名的英雄/装备/海克斯/胜负。
+  "name": "banma-match-collector",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "banma-matches",
+      "database_id": "6aa3de2d-a223-4376-aec4-0dac655e4c91"
+    }
+  ]
+}

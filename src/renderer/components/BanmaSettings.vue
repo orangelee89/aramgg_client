@@ -91,6 +91,8 @@ const definitions = [
     titleKey: 'preferences.benchNoCooldownTitle', descriptionKey: 'preferences.benchNoCooldownDescription' },
   { key: 'localEngine', inGamePref: 'localEngine', defaultValue: true,
     titleKey: 'banmaSettings.localEngineTitle', descriptionKey: 'banmaSettings.localEngineDescription' },
+  { key: 'shareMatchData', storeKey: 'banma.shareMatchData', defaultValue: true,
+    titleKey: 'banmaSettings.shareMatchDataTitle', descriptionKey: 'banmaSettings.shareMatchDataDescription' },
   { key: 'deathPopup', inGamePref: 'deathPopup', defaultValue: true,
     titleKey: 'banmaSettings.autoDetectTitle', descriptionKey: 'banmaSettings.autoDetectDescription' },
   { key: 'inGameButton', inGamePref: 'inGameButton', defaultValue: true,

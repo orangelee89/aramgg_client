@@ -12,4 +12,6 @@ export const FORK_REPO = 'orangelee89/aramgg_client'
 // GitHub 会把 releases/latest/download/<文件> 重定向到最新正式 Release 的同名附件。
 export const FORK_UPDATE_FEED_URL = `https://github.com/${FORK_REPO}/releases/latest/download`
 export const FORK_RELEASES_URL = `https://github.com/${FORK_REPO}/releases/latest`
+// fork 自己的匿名对局收集端（Cloudflare Worker，源码在 cloud/match-collector）。只有打包后的 fork 构建会用。
+export const FORK_MATCH_COLLECTOR_ORIGIN = 'https://banma-match-collector.match-collector.workers.dev'
 export const FORK_UPDATE_NOTICE = 'fork 构建只从 fork 自己的 GitHub Release 更新'
