@@ -31,3 +31,24 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   requests INTEGER NOT NULL,
   PRIMARY KEY (day, source)
 );
+
+-- 线上实时决策的「输入局面 + 上游返回的建议」，一次分析一行，用来对照校准本地推荐。
+-- game_hash 和 games 表相同，可以把建议和这局的结果对上；没有玩家名和 PUUID。
+CREATE TABLE IF NOT EXISTS advice_samples (
+  sample_id TEXT PRIMARY KEY,
+  game_hash TEXT,
+  champion_id INTEGER NOT NULL,
+  engine_version TEXT,
+  patch TEXT,
+  game_time INTEGER,
+  locale TEXT NOT NULL,
+  captured_day TEXT NOT NULL,
+  request TEXT NOT NULL,
+  combat TEXT,
+  response TEXT NOT NULL,
+  client_version TEXT NOT NULL,
+  received_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_advice_game ON advice_samples (game_hash);
+CREATE INDEX IF NOT EXISTS idx_advice_champion ON advice_samples (champion_id);
