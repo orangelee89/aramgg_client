@@ -13,6 +13,8 @@ const m = vi.hoisted(() => ({
   notify: vi.fn(),
   analyze: vi.fn(),
   snapshot: vi.fn(),
+  observeOffers: vi.fn(),
+  finishOffers: vi.fn(),
 }))
 
 vi.mock('../../src/main/data-loader.ts', () => ({ getDataLocale: () => 'zh-CN' }))
@@ -37,6 +39,10 @@ vi.mock('../../src/main/services/lcu/lcu-service.ts', () => ({
     gameData: { gameMode: 'KIWI', gameTime: m.clock }, activePlayer: { riotId: 'Local#TEST' },
     allPlayers: [{ riotId: 'Local#TEST', isDead: m.dead, scores: { kills: 3, deaths: 1, assists: 7 }, items: [{ itemID: 3006 }] }],
   } }) }),
+}))
+// fork：选择记录的落盘在 fork-augment-offers.test.ts 里测，这里只看有没有被喂到，测试不碰磁盘。
+vi.mock('../../src/main/services/live-advisor/fork-advice-recorder.ts', () => ({
+  observeForkAugmentOffers: m.observeOffers, finishForkAugmentOffers: m.finishOffers,
 }))
 vi.mock('../../src/main/services/live-advisor/service.ts', () => ({
   analyzeLiveMatch: m.analyze, collectLiveAdvisorSnapshot: m.snapshot, hasLiveAdvisorApiKey: () => m.keyConfigured,
@@ -299,6 +305,26 @@ describe('live advisor match events', () => {
       {},
       expect.objectContaining({ request: expect.objectContaining({ candidateAugments: [1053, 2083, 1336] }) }),
     )
+  })
+
+  it('fork：不管有没有分析，每次轮询都把候选交给选择记录，离开对局时收尾', async () => {
+    m.store.delete('liveAdvisor.autoAnalyze')
+    m.store.delete('liveAdvisor.deathPopup')
+    setLiveAdvisorGameflow('InProgress')
+    await tick(0)
+    m.candidates = [1053, 2083, 1336]
+    await tick()
+    expect(m.analyze).not.toHaveBeenCalled()
+    expect(m.observeOffers).toHaveBeenLastCalledWith(expect.objectContaining({
+      candidates: [1053, 2083, 1336], owned: [],
+      snapshot: expect.objectContaining({ source: 'live-client', request: expect.objectContaining({ candidateAugments: [1053, 2083, 1336] }) }),
+    }))
+    m.candidates = []
+    await tick()
+    expect(m.observeOffers).toHaveBeenLastCalledWith(expect.objectContaining({ candidates: [] }))
+    expect(m.finishOffers).not.toHaveBeenCalled()
+    setLiveAdvisorGameflow('WaitingForStats')
+    expect(m.finishOffers).toHaveBeenCalledOnce()
   })
 
   it('does not analyze automatically by default; only the manual button does', async () => {

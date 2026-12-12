@@ -12,19 +12,17 @@
  *   对局 ID 原文只留在本机的待传文件里，不上传。
  * - 由「斑马设置 → 分享对局数据」控制；本模块不依赖 Electron。
  */
-import { createHash, randomBytes } from 'node:crypto'
-import fs from 'node:fs/promises'
-import path from 'node:path'
+import { randomBytes } from 'node:crypto'
 import type { LiveAdvisorCombatSnapshot, LiveAdvisorRequestInput } from '../../../shared/live-advisor-types.ts'
-import { normalizeCollectorOrigin } from '../match-history/fork-collector.ts'
+import {
+  createForkPendingQueue, type ForkPendingDrainOptions, type ForkPendingDrainResult,
+} from './fork-pending-upload.ts'
+
+export { forkGameHash } from './fork-pending-upload.ts'
 
 export const FORK_ADVICE_SAMPLES_FILE = 'fork-advice-samples-v1.json'
 /** 本机最多攒多少条没传的；超过丢最旧的。 */
 const MAX_PENDING_SAMPLES = 300
-const BATCH_SIZE = 10
-const REQUEST_TIMEOUT_MS = 10_000
-/** 这局的战绩还没同步到本机时最多等多久；过了就不带对局哈希直接传。 */
-const GAME_HASH_WAIT_MS = 24 * 60 * 60 * 1000
 /** 一条样本（输入 + 输出）JSON 的大小上限，和收集端一致。 */
 export const FORK_ADVICE_MAX_SAMPLE_BYTES = 48 * 1024
 
@@ -81,12 +79,7 @@ export interface ForkAdviceUpload extends ForkAdviceSample {
   gameHash?: string
 }
 
-export interface ForkAdviceDrainResult {
-  status: 'disabled' | 'idle' | 'uploaded' | 'failed'
-  uploaded: number
-  remaining: number
-  error?: string
-}
+export type ForkAdviceDrainResult = ForkPendingDrainResult
 
 const ids = (values: unknown, limit: number): number[] =>
   (Array.isArray(values) ? values : [])
@@ -128,7 +121,8 @@ export function sanitizeAdviceJson(value: unknown, depth = 0): unknown {
   return result
 }
 
-function buildRequest(input: LiveAdvisorRequestInput): ForkAdviceSampleRequest | null {
+/** 按白名单重建输入局面；海克斯选择记录（fork-augment-offers.ts）也用这一份。 */
+export function buildForkAdviceRequest(input: LiveAdvisorRequestInput): ForkAdviceSampleRequest | null {
   const myChampion = Number(input?.myChampion)
   if (!Number.isSafeInteger(myChampion) || myChampion <= 0) return null
   const gameState = input.gameState ? compact({
@@ -155,7 +149,7 @@ function buildRequest(input: LiveAdvisorRequestInput): ForkAdviceSampleRequest |
   })
 }
 
-function buildCombat(combat: LiveAdvisorCombatSnapshot | undefined): ForkAdviceSampleCombat | undefined {
+export function buildForkAdviceCombat(combat: LiveAdvisorCombatSnapshot | undefined): ForkAdviceSampleCombat | undefined {
   if (!combat?.me || !Array.isArray(combat.enemies)) return undefined
   const me = compact({
     level: finite(combat.me.level, 0, 30),
@@ -191,13 +185,13 @@ export function buildForkAdviceSample(input: {
   gameId?: number | null
 }): PendingForkAdviceSample | null {
   if (!FORK_ADVICE_SOURCES.includes(input.source)) return null
-  const request = buildRequest(input.requestBody)
+  const request = buildForkAdviceRequest(input.requestBody)
   const response = sanitizeAdviceJson(input.response)
   if (!request || !response || typeof response !== 'object' || Array.isArray(response)) return null
   const body = response as Record<string, unknown>
   // 没有任何建议内容的回包没有记录价值。
   if (!body.augmentRecommendation && !body.itemRecommendation) return null
-  const combat = buildCombat(input.combat)
+  const combat = buildForkAdviceCombat(input.combat)
   const sample: PendingForkAdviceSample = {
     sampleId: randomBytes(16).toString('hex'),
     source: input.source,
@@ -213,32 +207,6 @@ export function buildForkAdviceSample(input: {
   return Buffer.byteLength(JSON.stringify(sample), 'utf8') <= FORK_ADVICE_MAX_SAMPLE_BYTES ? sample : null
 }
 
-// 同一进程里记录（对局中）和上传（回大厅后）共用一个文件，读改写串行执行。
-let fileQueue: Promise<unknown> = Promise.resolve()
-function withFile<T>(task: () => Promise<T>): Promise<T> {
-  const run = fileQueue.then(task, task)
-  fileQueue = run.catch(() => undefined)
-  return run
-}
-
-async function readPending(filePath: string): Promise<PendingForkAdviceSample[]> {
-  try {
-    const parsed = JSON.parse(await fs.readFile(filePath, 'utf8')) as { samples?: unknown }
-    return (Array.isArray(parsed.samples) ? parsed.samples : [])
-      .filter((sample): sample is PendingForkAdviceSample => Boolean(sample) && typeof sample === 'object'
-        && typeof (sample as PendingForkAdviceSample).sampleId === 'string')
-  } catch {
-    return []
-  }
-}
-
-async function writePending(filePath: string, samples: PendingForkAdviceSample[]): Promise<void> {
-  await fs.mkdir(path.dirname(filePath), { recursive: true })
-  const temporary = `${filePath}.${process.pid}.tmp`
-  await fs.writeFile(temporary, JSON.stringify({ version: 1, samples }), 'utf8')
-  await fs.rename(temporary, filePath)
-}
-
 /** 超过上限时先丢最旧的本机计算样本（能随时重算），原作者的样本尽量留着。 */
 function capPending(samples: PendingForkAdviceSample[]): PendingForkAdviceSample[] {
   let excess = samples.length - MAX_PENDING_SAMPLES
@@ -252,91 +220,18 @@ function capPending(samples: PendingForkAdviceSample[]): PendingForkAdviceSample
     .slice(-MAX_PENDING_SAMPLES)
 }
 
-/** 追加一条到本机待传文件。 */
-export function appendForkAdviceSample(filePath: string, sample: PendingForkAdviceSample): Promise<number> {
-  return withFile(async () => {
-    const samples = capPending([...await readPending(filePath), sample])
-    await writePending(filePath, samples)
-    return samples.length
-  })
-}
+// 暂存、对局哈希和上传走公共的那一套（fork-pending-upload.ts）。
+const queue = createForkPendingQueue<PendingForkAdviceSample>({
+  listKey: 'samples', idKey: 'sampleId', endpoint: '/v1/advice', cap: capPending,
+})
 
-export const forkGameHash = (platformId: string, gameId: number): string =>
-  createHash('sha256').update(`${platformId.toUpperCase()}:${gameId}`).digest('hex')
+/** 追加一条到本机待传文件。 */
+export const appendForkAdviceSample = (filePath: string, sample: PendingForkAdviceSample): Promise<number> =>
+  queue.append(filePath, sample)
 
 /**
  * 上传本机攒的样本。对局哈希靠本机战绩里同一个对局 ID 的平台来算（和战绩上传的哈希一致）；
  * 这局战绩还没同步下来时先留着，超过一天仍没有就不带哈希上传。
  */
-export async function drainForkAdviceSamples(options: {
-  enabled: boolean
-  origin: string
-  filePath: string
-  games: { gameId: number; platformId: string }[]
-  clientVersion: string
-  fetchImpl?: typeof fetch
-  now?: number
-}): Promise<ForkAdviceDrainResult> {
-  const origin = normalizeCollectorOrigin(options.origin)
-  if (!options.enabled || !origin) return { status: 'disabled', uploaded: 0, remaining: 0 }
-  const pending = await withFile(() => readPending(options.filePath))
-  if (!pending.length) return { status: 'idle', uploaded: 0, remaining: 0 }
-
-  const now = options.now ?? Date.now()
-  const platforms = new Map(options.games.map((game) => [Number(game.gameId), String(game.platformId ?? '')]))
-  const ready: ForkAdviceUpload[] = []
-  for (const { gameId, ...sample } of pending) {
-    const platform = gameId ? platforms.get(gameId) : undefined
-    if (gameId && platform && /^[A-Za-z0-9-]{2,24}$/.test(platform)) ready.push({ ...sample, gameHash: forkGameHash(platform, gameId) })
-    else if (!gameId || now - sample.capturedAt >= GAME_HASH_WAIT_MS) ready.push(sample)
-  }
-  if (!ready.length) return { status: 'idle', uploaded: 0, remaining: pending.length }
-
-  const send = options.fetchImpl ?? fetch
-  const finished = new Set<string>()
-  let error: string | undefined
-  for (let index = 0; index < ready.length; index += BATCH_SIZE) {
-    const batch = ready.slice(index, index + BATCH_SIZE)
-    try {
-      const response = await send(`${origin}/v1/advice`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ schema: 1, clientVersion: options.clientVersion, samples: batch }),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      })
-      if (!response.ok) {
-        error = `HTTP ${response.status}`
-        break
-      }
-      const result = await response.json() as { accepted?: unknown; rejected?: unknown }
-      const sent = new Set(batch.map((sample) => sample.sampleId))
-      // accepted = 已入库；rejected = 服务器说格式不对，重传也没用。两种都不用再传。
-      const confirmed = [result.accepted, result.rejected]
-        .flatMap((list) => (Array.isArray(list) ? list : []))
-        .filter((id): id is string => typeof id === 'string' && sent.has(id))
-      if (!confirmed.length) {
-        error = 'empty acknowledgement'
-        break
-      }
-      confirmed.forEach((id) => finished.add(id))
-    } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
-      break
-    }
-  }
-
-  // 上传期间可能又记了新的，重新读一次再删掉已确认的。
-  const remaining = finished.size
-    ? await withFile(async () => {
-        const left = (await readPending(options.filePath)).filter((sample) => !finished.has(sample.sampleId))
-        await writePending(options.filePath, left)
-        return left.length
-      })
-    : pending.length
-  return {
-    status: error && finished.size === 0 ? 'failed' : 'uploaded',
-    uploaded: finished.size,
-    remaining,
-    ...(error ? { error } : {}),
-  }
-}
+export const drainForkAdviceSamples = (options: ForkPendingDrainOptions): Promise<ForkAdviceDrainResult> =>
+  queue.drain(options)

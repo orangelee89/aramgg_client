@@ -27,6 +27,7 @@ import {
   clearPersistedSessionAugments,
   syncSnapshotPersistedAugments,
 } from './helpers/session-augments-store.ts'
+import { finishForkAugmentOffers, observeForkAugmentOffers } from './fork-advice-recorder.ts'
 import { readLiveAdvisorPlayer } from './live-snapshot.ts'
 import { analyzeLiveMatch, collectLiveAdvisorSnapshot, isLiveAdvisorAvailable } from './service.ts'
 
@@ -146,6 +147,8 @@ export function setLiveAdvisorGameflow(next: GameflowPhase) {
   timer = null
   detachAugmentEvents()
   if (wasPlaying && match) finishMatch(match)
+  // fork：这局里还没结束的那一轮海克斯选择也记下来。
+  if (wasPlaying) finishForkAugmentOffers()
   if (next !== 'InProgress' && next !== 'None') clearPersistedSessionAugments(store)
   if (next === 'ChampSelect' || next === 'GameStart') match = null
   publish({ snapshot: null, trigger: null, result: null, analyzing: false })
@@ -253,6 +256,10 @@ async function poll(current: Match) {
       publish({ snapshot, trigger: triggers.at(-1) ?? state.trigger })
     } else if (canAnalyze) return
   }
+  // fork：记下这一轮给了哪几张海克斯（不管有没有分析），只用已识别的结果，不发请求。
+  observeForkAugmentOffers({
+    gameTimeSeconds: player.gameTimeSeconds, candidates, owned: augmentState.myAugments, snapshot: current.snapshot,
+  })
   const snapshot = current.snapshot
   if (!snapshot || !canAnalyze || !canAnalyzeAutomatically(current)) return
   const selection = current.selection
