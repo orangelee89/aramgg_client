@@ -52,25 +52,30 @@ function storedGame(gameId: number, overrides: Partial<StoredMatchHistoryGame> =
   }
 }
 
-describe('fork 匿名对局收集：转换', () => {
-  it('只带出英雄、装备、海克斯、KDA、胜负，不带任何玩家身份和原始对局 ID', () => {
+describe('fork 对局收集：转换', () => {
+  it('带出英雄、装备、海克斯、KDA、胜负和 PUUID，不带玩家名和原始对局 ID', () => {
     const game = buildForkCollectorGame(storedGame(5696283127))!
     const serialized = JSON.stringify(game)
     expect(serialized).not.toContain(SECRET_NAME)
-    expect(serialized).not.toContain(SECRET_PUUID)
+    expect(serialized).not.toContain('tagLine')
     expect(serialized).not.toContain('5696283127')
-    expect(serialized).not.toContain('NA1')
     expect(Object.keys(game).sort()).toEqual([
-      'detail', 'duration', 'earlySurrender', 'gameDay', 'gameHash', 'mutators', 'participants', 'patch', 'queueId',
+      'detail', 'duration', 'earlySurrender', 'gameDay', 'gameHash', 'mutators', 'participants', 'patch', 'platform', 'queueId',
     ])
     expect(Object.keys(game.participants[0]).sort()).toEqual([
-      'assists', 'augments', 'championId', 'deaths', 'items', 'kills', 'playerHash', 'team', 'win',
+      'assists', 'augments', 'championId', 'deaths', 'items', 'kills', 'puuid', 'team', 'win',
     ])
-    // 玩家只有一个 16 位的匿名编号；同一个人每局相同，不同人不同
-    expect(game.participants[0].playerHash).toMatch(/^[0-9a-f]{16}$/)
-    expect(game.participants[0].playerHash).not.toBe(game.participants[1].playerHash)
-    expect(buildForkCollectorGame(storedGame(7))!.participants[0].playerHash).toBe(game.participants[0].playerHash)
+    // 用户明确要求带 PUUID（黑名单功能靠它认人），大区一起带
+    expect(game.participants[0].puuid).toBe(`${SECRET_PUUID}-0`)
+    expect(game.platform).toBe('NA1')
     expect(game.detail).toBe(0)
+    // 本机记录里 PUUID 缺失或格式不对时不带这个字段
+    const noPuuid = storedGame(8)
+    noPuuid.participants[0].puuid = null
+    noPuuid.participants[1].puuid = 'bad puuid with spaces'
+    const built = buildForkCollectorGame(noPuuid)!
+    expect(built.participants[0]).not.toHaveProperty('puuid')
+    expect(built.participants[1]).not.toHaveProperty('puuid')
     expect(game.gameHash).toMatch(/^[0-9a-f]{64}$/)
     expect(game.patch).toBe('16.24')
     expect(game.gameDay).toMatch(/^\d{4}-\d{2}-\d{2}$/)
@@ -115,7 +120,8 @@ describe('fork 匿名对局收集：转换', () => {
     const clean = sanitizeGame(JSON.parse(JSON.stringify(game)))!
     expect(clean.detail).toBe(1)
     expect(clean.participants[0].stats).toEqual(game.participants[0].stats)
-    expect(clean.participants[0].playerHash).toBe(game.participants[0].playerHash)
+    expect(clean.participants[0].puuid).toBe(game.participants[0].puuid)
+    expect(clean.platform).toBe('NA1')
   })
 
   it('收集端接受客户端生成的格式，并丢掉多余字段', () => {
@@ -129,6 +135,10 @@ describe('fork 匿名对局收集：转换', () => {
     expect(clean).not.toHaveProperty('extra')
     expect(sanitizeGame({ ...game, queueId: 450 })).toBeNull()
     expect(sanitizeGame({ ...game, gameHash: 'not-a-hash' })).toBeNull()
+    expect(sanitizeGame({ ...game, platform: 'na1; drop' })).toBeNull()
+    const badPuuid = JSON.parse(JSON.stringify(game))
+    badPuuid.participants[0].puuid = 'x y z'
+    expect(sanitizeGame(badPuuid)!.participants[0]).not.toHaveProperty('puuid')
   })
 
   it('收集地址只认 HTTPS，开发时允许本机 HTTP', () => {
@@ -139,7 +149,7 @@ describe('fork 匿名对局收集：转换', () => {
   })
 })
 
-describe('fork 匿名对局收集：上传', () => {
+describe('fork 对局收集：上传', () => {
   let dir = ''
   let statePath = ''
   beforeEach(async () => {
@@ -169,10 +179,9 @@ describe('fork 匿名对局收集：上传', () => {
     expect(first).toMatchObject({ status: 'uploaded', uploaded: 45, remaining: 0 })
     expect(fetchImpl).toHaveBeenCalledTimes(5)
     expect(String(fetchImpl.mock.calls[0][0])).toBe('https://c.example/v1/matches')
-    // 请求体里也不能有玩家身份
+    // 请求体里不能有玩家名
     const sentBody = String(fetchImpl.mock.calls[0][1]?.body)
     expect(sentBody).not.toContain(SECRET_NAME)
-    expect(sentBody).not.toContain(SECRET_PUUID)
     expect(JSON.parse(await readFile(statePath, 'utf8')).done).toHaveLength(45)
 
     const second = await drainForkCollector(options)

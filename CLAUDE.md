@@ -56,7 +56,7 @@ node tests/electron/test-augment-ocr-fixtures.js
 - 正式发布使用 `npm run release:patch|minor|major` 和 `npm run release:push`，让 `npm version` 创建版本提交和 annotated `v*` tag。
 - `v*` tag 必须和 `package.json` 版本一致；清理错误 release 时只删除确认范围内的本地和远端 tag。
 - 旧客户端看到未来版本更新日志依赖远端 `/api/client/v1/config`；发布新安装包后同步 `client.latestVersion`、`client.downloadUrl` 和 `client.changelog` / `client.releaseNotes`。`client.autoUpdateEnabled` 默认保持 `false`，只有自动更新 feed 完整验证后再打开，不要指望打包内的本地兜底日志展示未来版本。
-- fork 例外（用户明确要求）：fork 构建另有一条**独立的**匿名对局收集（`src/main/services/match-history/fork-collector.ts` → fork 自己的 Cloudflare Worker，源码在 `cloud/match-collector/`，地址在 `fork-info.ts`），由「斑马设置 → 匿名分享对局数据」控制，默认开。它不复用下面的官方上传队列/接口/通道判断，不向上游服务器发任何内容；只按白名单带出英雄、装备、海克斯、KDA、胜负和数值统计，**不得**带玩家名、PUUID 原文、对局原始 ID（玩家只发 PUUID 哈希前 16 位，对局只发哈希）。新增上传字段必须同时改客户端白名单、收集端白名单和 `tests/unit/fork-collector.test.ts`，并更新设置里的说明文案。
+- fork 例外（用户明确要求）：fork 构建另有一条**独立的**对局收集（`src/main/services/match-history/fork-collector.ts` → fork 自己的 Cloudflare Worker，源码在 `cloud/match-collector/`，地址在 `fork-info.ts`），由「斑马设置 → 分享对局数据」控制，默认开。它不复用下面的官方上传队列/接口/通道判断，不向上游服务器发任何内容；只按白名单带出英雄、装备、海克斯、KDA、胜负、数值统计、大区和玩家 PUUID（用户明确要求，黑名单功能靠它认人），**不得**带玩家名 / Riot ID 和对局原始 ID（对局只发哈希）。新增上传字段必须同时改客户端白名单、收集端白名单和 `tests/unit/fork-collector.test.ts`，并更新设置里的说明文案。
 - 战绩生产上传只允许 GitHub 官方发布流水线注入 `ARAMGG_DISTRIBUTION_CHANNEL=official` 和生产 `ARAMGG_MATCH_HISTORY_UPLOAD_ORIGIN`；源码和本地打包默认 localhost，运行时必须同时满足 `app.isPackaged` 与官方通道，且写接口不得复用只读数据的 `ARAMGG_DATA_API_ORIGIN`。
 
 ## 安全红线

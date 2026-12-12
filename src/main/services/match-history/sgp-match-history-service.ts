@@ -101,7 +101,7 @@ function compactParticipant(value: unknown): AnyRecord | null {
     totalDamageDealtToChampions: value.totalDamageDealtToChampions,
     totalDamageTaken: value.totalDamageTaken,
     totalHeal: value.totalHeal,
-    // fork：下面这些只用于匿名统计（各英雄的伤害类型占比、承伤、治疗等），接口没给时就是 undefined。
+    // fork：下面这些只用于 fork 的对局统计（各英雄的伤害类型占比、承伤、治疗等），接口没给时就是 undefined。
     physicalDamageDealtToChampions: value.physicalDamageDealtToChampions,
     magicDamageDealtToChampions: value.magicDamageDealtToChampions,
     trueDamageDealtToChampions: value.trueDamageDealtToChampions,
