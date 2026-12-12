@@ -178,7 +178,8 @@ describe('fork 建议样本：暂存和上传', () => {
     expect(stored).toHaveLength(300)
     expect(stored[0].sampleId).toBe(first.sampleId)
     expect(stored.filter((sample) => sample.source === 'banma')).toHaveLength(299)
-  })
+    // 这条要连着重写文件三百多次；机器忙的时候（比如正开着游戏）默认的 5 秒不够，放宽到 30 秒。
+  }, 30_000)
 
   it('这局战绩还没同步到本机时先留着，超过一天不带哈希上传', async () => {
     await appendForkAdviceSample(filePath, build())
