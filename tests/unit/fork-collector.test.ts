@@ -261,3 +261,16 @@ describe('fork 对局收集：上传', () => {
     expect(result).toMatchObject({ uploaded: 20, remaining: 80 })
   })
 })
+
+describe('fork 对局收集：上传节奏', () => {
+  it('启动后第一次马上传，之后一小时内不再传；上次失败时十分钟后可以再试', async () => {
+    const { isForkCollectorDue, FORK_COLLECTOR_INTERVAL_MS, FORK_COLLECTOR_RETRY_MS } = await import('../../src/main/services/match-history/fork-collector.ts')
+    const start = 1_797_000_000_000
+    expect(isForkCollectorDue({ lastRunAt: null, lastFailed: false }, start)).toBe(true)
+    expect(isForkCollectorDue({ lastRunAt: start, lastFailed: false }, start + 20 * 60_000)).toBe(false)
+    expect(isForkCollectorDue({ lastRunAt: start, lastFailed: false }, start + FORK_COLLECTOR_INTERVAL_MS - 1)).toBe(false)
+    expect(isForkCollectorDue({ lastRunAt: start, lastFailed: false }, start + FORK_COLLECTOR_INTERVAL_MS)).toBe(true)
+    expect(isForkCollectorDue({ lastRunAt: start, lastFailed: true }, start + FORK_COLLECTOR_RETRY_MS - 1)).toBe(false)
+    expect(isForkCollectorDue({ lastRunAt: start, lastFailed: true }, start + FORK_COLLECTOR_RETRY_MS)).toBe(true)
+  })
+})
