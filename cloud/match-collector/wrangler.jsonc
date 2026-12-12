@@ -1,5 +1,5 @@
 {
-  // fork：斑马小镇对局数据收集端（Cloudflare Worker + D1）。只收匿名的英雄/装备/海克斯/胜负。
+  // fork：斑马小镇对局数据收集端（Cloudflare Worker + D1）。收英雄/装备/海克斯/胜负/数值统计和玩家 PUUID，不收玩家名。
   "name": "banma-match-collector",
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",

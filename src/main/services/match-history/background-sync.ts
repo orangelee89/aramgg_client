@@ -42,7 +42,7 @@ async function loadMatchHistoryConfig() {
 }
 
 /**
- * fork：把本机对局匿名上传到 fork 自己的收集端（开关在「斑马设置」，默认开）。
+ * fork：把本机对局上传到 fork 自己的收集端（开关在「斑马设置」，默认开）。
  * 只在打包后的 fork 构建里生效；开发环境要测时用 BANMA_COLLECTOR_ORIGIN 指到本机。
  * 失败只记日志，不影响战绩同步。
  */
@@ -58,7 +58,7 @@ async function runForkCollector(service: LocalMatchHistoryService): Promise<void
       clientVersion: backgroundSyncClientVersion,
     })
     if (result.status === 'uploaded' || result.status === 'failed') {
-      logger.info('[fork-collector] anonymous match upload', result)
+      logger.info('[fork-collector] match upload', result)
     }
   } catch (error) {
     logger.debug('[fork-collector] skipped', { error: error instanceof Error ? error.message : String(error) })

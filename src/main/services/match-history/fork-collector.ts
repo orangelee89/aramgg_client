@@ -1,15 +1,13 @@
 /**
- * fork：把本机已有的海克斯大乱斗对局匿名上传到 fork 自己的收集端（Cloudflare Worker，源码在 cloud/match-collector）。
- * 用途是统计海克斯之间的搭配胜率、校准本地智能推荐。
+ * fork：把本机已有的海克斯大乱斗对局上传到 fork 自己的收集端（Cloudflare Worker，源码在 cloud/match-collector）。
+ * 用途是统计海克斯之间的搭配胜率、校准本地智能推荐，以及之后的黑名单功能。
  *
  * 和上游的战绩上传流水线完全独立：不复用它的队列、接口和通道判断，也不向上游服务器发送任何内容。
  *
  * 上传：英雄、装备、海克斯、KDA、胜负、时长、版本号、对局日期、模式变体，
  *       以及接口给出的数值统计（各类伤害、承伤、治疗、金币、等级、召唤师技能等）。
- * 不上传：玩家名、PUUID 原文、召唤师 ID、对局原始 ID。
- *   · 对局只发「平台 + 对局 ID」的 SHA-256，用于多人上传同一局时去重；
- *   · 玩家只发 PUUID 哈希的前 16 位（匿名编号），用来把同一个人的多局归到一起、
- *     排除「绝活哥把冷门出装胜率拉高」这类偏差，无法还原成名字或账号。
+ *       每位玩家的 PUUID（用户明确要求：黑名单功能要靠它认人，也用来把同一个人的多局归到一起）和所在大区。
+ * 不上传：玩家名 / Riot ID、召唤师 ID、对局原始 ID（对局只发「平台 + 对局 ID」的 SHA-256，用于去重）。
  *
  * 本文件不依赖 Electron，开关、地址、存档路径都由调用方传入，方便单测。
  */
@@ -39,6 +37,7 @@ export const FORK_COLLECTOR_STAT_KEYS = [
 ] as const
 const STAT_FALLBACK_KEYS: Record<string, string> = { spell1Id: 'summoner1Id', spell2Id: 'summoner2Id' }
 const MAX_STAT_VALUE = 100_000_000
+const PUUID_PATTERN = /^[a-zA-Z0-9-]{8,128}$/
 
 /** 从对局接口的原始玩家数据里挑出白名单数值；一个都没有时返回 null。 */
 export function collectForkParticipantStats(raw: Record<string, unknown> | null | undefined): Record<string, number> | null {
@@ -61,8 +60,8 @@ export interface ForkCollectorParticipant {
   kills: number
   deaths: number
   assists: number
-  /** 匿名玩家编号（PUUID 哈希前 16 位）；本机记录里没有 PUUID 时不带 */
-  playerHash?: string
+  /** 玩家的 PUUID；本机记录里没有时不带 */
+  puuid?: string
   stats?: Record<string, number>
 }
 
@@ -72,6 +71,8 @@ export interface ForkCollectorGame {
   queueId: number
   duration: number
   gameDay: string
+  /** 大区（例如 NA1），按 PUUID 查人时需要知道在哪个区 */
+  platform: string
   /** 模式变体标记（例如带不带某种玩法修改器） */
   mutators: string[]
   /** 是否提前投降结束 */
@@ -113,13 +114,15 @@ export function normalizeCollectorOrigin(value: unknown): string {
 }
 
 /**
- * 把本机存的一局转成匿名上传格式。逐个字段挑出来重建（白名单），
- * 所以玩家名、PUUID 这些即使以后本机记录里多了新字段，也不会被带出去。
+ * 把本机存的一局转成上传格式。逐个字段挑出来重建（白名单），
+ * 所以玩家名这些不在名单里的内容，即使以后本机记录里多了新字段，也不会被带出去。
  * 不是完整的 5v5 海克斯大乱斗、或数据明显不对时返回 null。
  */
 export function buildForkCollectorGame(game: StoredMatchHistoryGame): ForkCollectorGame | null {
   if (!game || game.queueId !== MAYHEM_QUEUE_ID) return null
-  if (!Number.isSafeInteger(game.gameId) || game.gameId <= 0 || !game.platformId) return null
+  if (!Number.isSafeInteger(game.gameId) || game.gameId <= 0) return null
+  const platform = String(game.platformId ?? '').toUpperCase()
+  if (!/^[A-Z0-9-]{2,24}$/.test(platform)) return null
   const patch = /^(\d{1,2}\.\d{1,2})\./.exec(String(game.gameVersion ?? ''))?.[1]
   if (!patch) return null
   const duration = Math.floor(Number(game.gameDuration))
@@ -145,7 +148,7 @@ export function buildForkCollectorGame(game: StoredMatchHistoryGame): ForkCollec
       kills: count(player.kills, 200),
       deaths: count(player.deaths, 200),
       assists: count(player.assists, 300),
-      ...(player.puuid ? { playerHash: createHash('sha256').update(`banma-player:${player.puuid}`).digest('hex').slice(0, 16) } : {}),
+      ...(typeof player.puuid === 'string' && PUUID_PATTERN.test(player.puuid) ? { puuid: player.puuid } : {}),
       ...(stats ? { stats } : {}),
     })
   }
@@ -156,11 +159,12 @@ export function buildForkCollectorGame(game: StoredMatchHistoryGame): ForkCollec
   if (blue.size !== 1 || red.size !== 1 || [...blue][0] === [...red][0]) return null
 
   return {
-    gameHash: createHash('sha256').update(`${game.platformId}:${game.gameId}`).digest('hex'),
+    gameHash: createHash('sha256').update(`${platform}:${game.gameId}`).digest('hex'),
     patch,
     queueId: MAYHEM_QUEUE_ID,
     duration,
     gameDay,
+    platform,
     mutators: (Array.isArray(game.gameModeMutators) ? game.gameModeMutators : [])
       .filter((value): value is string => typeof value === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(value))
       .slice(0, 8),

@@ -561,7 +561,7 @@ export class LocalMatchHistoryService {
     return this.enqueue('background-batch', () => this.runBackgroundBatchInternal(policy))
   }
 
-  /** fork：给匿名收集端读本机已存的对局（只读，不改存档）。 */
+  /** fork：给对局收集端读本机已存的对局（只读，不改存档）。 */
   async getStoredGames(): Promise<StoredMatchHistoryGame[]> {
     return Object.values((await this.repository.getData()).games)
   }

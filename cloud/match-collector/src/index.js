@@ -1,11 +1,12 @@
 // fork：斑马小镇对局数据收集端。
-// POST /v1/matches  客户端打完后上传匿名对局（英雄、装备、海克斯、KDA、胜负、数值统计），按对局哈希去重。
+// POST /v1/matches  客户端打完后上传对局（英雄、装备、海克斯、KDA、胜负、数值统计、玩家 PUUID），按对局哈希去重。
 // GET  /v1/stats    返回已收集的对局数。
-// 不接收、不保存任何玩家名、PUUID 原文、对局原始 ID；玩家只有一个无法还原的匿名编号。
+// 不接收、不保存玩家名 / Riot ID 和对局原始 ID。PUUID 是为了黑名单功能和把同一个人的多局归到一起。
 // 请求体字段全部按白名单严格校验，多余字段直接丢弃。
 
 const MAX_BODY_BYTES = 256 * 1024
-const MAX_GAMES_PER_REQUEST = 25
+// 每局写 2 条语句（对局 + 玩家索引），免费版每次请求最多 50 条查询，所以一次最多 20 局。
+const MAX_GAMES_PER_REQUEST = 20
 const MAX_REQUESTS_PER_DAY = 300
 const MAYHEM_QUEUE_ID = 2400
 
@@ -34,6 +35,7 @@ export function sanitizeGame(game) {
   if (game.queueId !== MAYHEM_QUEUE_ID) return null
   if (!isInt(game.duration, 180, 7200)) return null
   if (typeof game.gameDay !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(game.gameDay)) return null
+  if (typeof game.platform !== 'string' || !/^[A-Z0-9-]{2,24}$/.test(game.platform)) return null
   if (!Array.isArray(game.participants) || game.participants.length !== 10) return null
   const participants = []
   for (const player of game.participants) {
@@ -48,7 +50,7 @@ export function sanitizeGame(game) {
       items: player.items, augments: player.augments,
       kills: player.kills, deaths: player.deaths, assists: player.assists,
     }
-    if (typeof player.playerHash === 'string' && /^[0-9a-f]{16}$/.test(player.playerHash)) clean.playerHash = player.playerHash
+    if (typeof player.puuid === 'string' && /^[a-zA-Z0-9-]{8,128}$/.test(player.puuid)) clean.puuid = player.puuid
     if (player.stats && typeof player.stats === 'object') {
       const stats = {}
       for (const key of STAT_KEYS) {
@@ -69,7 +71,7 @@ export function sanitizeGame(game) {
     : []
   return {
     gameHash: game.gameHash, patch: game.patch, duration: game.duration, gameDay: game.gameDay,
-    mutators, earlySurrender: game.earlySurrender === true,
+    platform: game.platform, mutators, earlySurrender: game.earlySurrender === true,
     // 是否带数值统计由服务器自己判断，不信客户端报的值。
     detail: participants.some((player) => player.stats) ? 1 : 0,
     participants,
@@ -120,15 +122,21 @@ async function handleUpload(request, env) {
     accepted.push(clean.gameHash)
     // 同一局已有时，只有新来的这份更详细（带数值统计）才覆盖。
     statements.push(env.DB.prepare(
-      'INSERT INTO games (game_hash, patch, duration, game_day, mutators, early_surrender, detail, participants, client_version, received_at) '
-      + 'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) '
+      'INSERT INTO games (game_hash, platform, patch, duration, game_day, mutators, early_surrender, detail, participants, client_version, received_at) '
+      + 'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) '
       + 'ON CONFLICT (game_hash) DO UPDATE SET detail = excluded.detail, participants = excluded.participants, '
       + 'client_version = excluded.client_version, received_at = excluded.received_at '
       + 'WHERE excluded.detail > games.detail',
     ).bind(
-      clean.gameHash, clean.patch, clean.duration, clean.gameDay, JSON.stringify(clean.mutators),
+      clean.gameHash, clean.platform, clean.patch, clean.duration, clean.gameDay, JSON.stringify(clean.mutators),
       clean.earlySurrender ? 1 : 0, clean.detail, JSON.stringify(clean.participants), clientVersion, now,
     ))
+    // 玩家 → 对局索引：一条语句把这局里带 PUUID 的玩家都写进去。
+    statements.push(env.DB.prepare(
+      'INSERT OR IGNORE INTO player_games (puuid, game_hash, champion_id, win) '
+      + "SELECT json_extract(value, '$.puuid'), ?1, json_extract(value, '$.championId'), json_extract(value, '$.win') "
+      + "FROM json_each(?2) WHERE json_extract(value, '$.puuid') IS NOT NULL",
+    ).bind(clean.gameHash, JSON.stringify(clean.participants)))
   }
   if (statements.length) await env.DB.batch(statements)
   // accepted = 已入库或之前就有；rejected = 格式不对，客户端不用再重试。
