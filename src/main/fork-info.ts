@@ -14,4 +14,6 @@ export const FORK_UPDATE_FEED_URL = `https://github.com/${FORK_REPO}/releases/la
 export const FORK_RELEASES_URL = `https://github.com/${FORK_REPO}/releases/latest`
 // fork 自己的对局收集端（Cloudflare Worker，源码在 cloud/match-collector）。只有打包后的 fork 构建会用。
 export const FORK_MATCH_COLLECTOR_ORIGIN = 'https://banma-match-collector.match-collector.workers.dev'
+// fork 自己的推荐计算服务（Cloudflare Worker，算法在私有仓库，不随安装包发布）。只有打包后的 fork 构建会用。
+export const FORK_ADVISOR_CLOUD_ORIGIN = 'https://banma-advisor.match-collector.workers.dev'
 export const FORK_UPDATE_NOTICE = 'fork 构建只从 fork 自己的 GitHub Release 更新'

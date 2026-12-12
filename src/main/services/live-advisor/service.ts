@@ -20,7 +20,7 @@ import { getChampionMonitorState } from '../../modules/champion-monitor-state.ts
 import logger from '../../modules/logger.ts'
 import { getLCUServiceInstance } from '../lcu/lcu-service.ts'
 import { mapClientLocaleToApiLocale, requestLiveMatchAdvice } from './advisor-client.ts'
-import { analyzeLiveMatchLocally } from '../local-advisor/service.ts'
+import { analyzeLiveMatchWithBanma } from '../local-advisor/service.ts'
 import { LiveAdvisorApiKeyStore, type SafeStorageAdapter } from './api-key-store.ts'
 import { recordForkAdviceSample } from './fork-advice-recorder.ts'
 import { summarizeAnalyzeResultForLog, summarizeRequestForLog, summarizeSnapshotForLog } from './diagnostics.ts'
@@ -296,9 +296,10 @@ export async function analyzeLiveMatch(
     ...(candidateOverride && candidateOverride.length > 0 ? { candidateAugments: candidateOverride } : {}),
   }
 
-  // fork：本机计算，并把结果记成「斑马本机」样本；fallback 写明是因为线上的什么问题才改用本机的。
+  // fork：用斑马自己的计算（先云端、连不上时本机公式兜底），并把结果记成「斑马」样本；
+  // fallback 写明是因为上游线上服务的什么问题才改用斑马的。结果里的 engineVersion 能看出是云端还是本机算的。
   const analyzeLocally = async (fallback?: LiveAdvisorErrorCode): Promise<LiveAdvisorAnalyzeResult> => {
-    const local = await analyzeLiveMatchLocally(snapshot, options)
+    const local = await analyzeLiveMatchWithBanma(snapshot, options)
     if (local.success && local.data) {
       void recordForkAdviceSample({
         snapshot,

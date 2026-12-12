@@ -139,7 +139,7 @@ const hasStaleAugmentAdvice = computed(() =>
   !showLiveAugmentAdvice.value,
 )
 
-// fork：没有 Key 时主进程会改用本机计算，所以实时决策始终可用。
+// fork：没有 Key 时主进程会改用斑马自己的计算（云端，连不上时本机公式兜底），所以实时决策始终可用。
 const advisorUsable = true
 
 const compactStatus = computed(() => {
