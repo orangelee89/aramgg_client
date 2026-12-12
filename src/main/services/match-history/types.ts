@@ -38,6 +38,8 @@ export interface StoredMatchHistoryParticipant {
   assists: number
   items: number[]
   augments: number[]
+  /** fork：额外的数值统计（伤害、承伤、治疗、金币、等级、召唤师技能等），只有接口给了才有。 */
+  stats?: Record<string, number>
 }
 
 export interface StoredMatchHistoryGame {

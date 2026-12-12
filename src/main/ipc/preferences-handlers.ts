@@ -36,6 +36,8 @@ const RENDERER_STORE_KEYS = new Set<AppStoreKey>([
   'postGameShare.popupWindow',
   'aram.teammateAnalysis',
   'aram.benchNoCooldown',
+  // fork：匿名上传对局数据的开关（默认开）
+  'banma.shareMatchData',
 ])
 
 function assertRendererStoreKey(key: unknown): asserts key is AppStoreKey {

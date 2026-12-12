@@ -29,6 +29,7 @@ export type AppStoreKey =
   | 'postGameShare.popupWindow'
   | 'aram.teammateAnalysis'
   | 'aram.benchNoCooldown'
+  | 'banma.shareMatchData'
 
 export type SupportedDataLocale = 'zh-CN' | 'zh-TW' | 'en-US'
 
