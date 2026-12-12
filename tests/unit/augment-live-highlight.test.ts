@@ -69,4 +69,13 @@ describe('getLiveHighlightState', () => {
     expect(getLiveHighlightState({ augments: cards, session: { analyzing: false, result: { success: false } }, keyConfigured: true, sawAnalyzing: true })).toBe('fallback')
     expect(getLiveHighlightState({ augments: cards, session: null, keyConfigured: true, waitedMs: 25000 })).toBe('fallback')
   })
+
+  it('does not wait when automatic analysis is off, except while a manual analysis is running', () => {
+    // 默认（选海克斯时不自动分析）：没有结果可等，直接按胜率高亮
+    expect(getLiveHighlightState({ augments: cards, session: null, keyConfigured: true, autoAnalyze: false })).toBe('fallback')
+    expect(getLiveHighlightState({ augments: [{ id: 1 }, { id: 2 }, { id: 3 }], session: good, keyConfigured: true, autoAnalyze: false })).toBe('fallback')
+    // 点了悬浮按钮：分析期间等待，结果覆盖当前卡片后变成实时高亮
+    expect(getLiveHighlightState({ augments: cards, session: { analyzing: true, result: null }, keyConfigured: true, autoAnalyze: false })).toBe('waiting')
+    expect(getLiveHighlightState({ augments: cards, session: good, keyConfigured: true, autoAnalyze: false })).toBe('live')
+  })
 })

@@ -9,6 +9,7 @@ import type {
   LiveAdvisorTrigger,
 } from '../../../shared/live-advisor-types.ts'
 import { AUGMENT_HIGHLIGHT_MODE_STORE_KEY } from '../../../shared/augment-highlight.ts'
+import { LIVE_ADVISOR_AUTO_ANALYZE_STORE_KEY, LIVE_ADVISOR_DEATH_POPUP_STORE_KEY } from '../../../shared/live-advisor-types.ts'
 import { getDataLocale } from '../../data-loader.ts'
 import autoScreenshotService from '../../auto-screenshot-service.ts'
 import store from '../../modules/app-store.ts'
@@ -31,6 +32,9 @@ import { analyzeLiveMatch, collectLiveAdvisorSnapshot, isLiveAdvisorAvailable } 
 
 const POLL_MS = 2000
 const shouldReanalyzeOnReroll = () => store.get(AUGMENT_HIGHLIGHT_MODE_STORE_KEY) === 'live'
+// fork：自动分析默认都关（省线上额度），用户在「斑马设置」里打开才会自动触发；手动点悬浮按钮不受影响。
+const autoAnalyzeOnAugments = () => store.get(LIVE_ADVISOR_AUTO_ANALYZE_STORE_KEY) === true
+const autoAnalyzeOnDeath = () => store.get(LIVE_ADVISOR_DEATH_POPUP_STORE_KEY) === true
 const RECAP_KEY = 'liveAdvisor.lastRecap'
 type Player = NonNullable<ReturnType<typeof readLiveAdvisorPlayer>>
 type GameTrigger = Exclude<LiveAdvisorTrigger, 'manual'>
@@ -191,15 +195,15 @@ function recordTriggers(current: Match, player: Player, candidateIds: number[]):
   if (!current.player) triggers.push('match-start')
   if (player.isDead === true && current.player?.isDead === false) {
     triggers.push('death')
-    current.death = { pending: true, retried: false }
+    current.death = { pending: autoAnalyzeOnDeath(), retried: false }
   }
   if (player.isDead === false && current.player?.isDead === true) triggers.push('respawn')
   if (player.isDead === false) current.death = null
   if (candidatesChanged && candidateKey) triggers.push('augments')
   if (!candidateKey) current.selection = null
   else if (!current.selection) {
-    current.selection = { pending: true, retried: false, pickedAugmentId: null, decision: null }
-  } else if (candidatesChanged && shouldReanalyzeOnReroll()) {
+    current.selection = { pending: autoAnalyzeOnAugments(), retried: false, pickedAugmentId: null, decision: null }
+  } else if (candidatesChanged && shouldReanalyzeOnReroll() && autoAnalyzeOnAugments()) {
     // fork：高亮方式是「对局自动计算」时，重随换了候选就重新分析，钻石色框才能跟上。
     // 不额外等待：上一次分析还在跑时会自然合并，跑完立刻用最新一组候选再分析。
     current.selection.pending = true

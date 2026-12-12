@@ -118,6 +118,13 @@ const isLiveTopPick = computed(() => liveBestIndex.value >= 0)
 // 「对局自动计算」下结果没回来前不显示金色框：三张卡都先不高亮，只给一圈钻石色呼吸边表示正在算。
 const liveSawAnalyzing = ref(false)
 const liveWaitedMs = ref(0)
+// 「选海克斯时自动分析」开关（默认关）：关着时不等自动结果，直接按胜率高亮。
+const liveAutoAnalyze = ref(false)
+const refreshLiveAutoAnalyze = () => {
+  electronAPI.liveAdvisor?.getInGamePrefs?.()
+    ?.then((prefs) => { liveAutoAnalyze.value = prefs?.autoAnalyze === true })
+    .catch(() => {})
+}
 let liveWaitTimer = null
 const liveCandidateKey = computed(() => previewAugments.value
   .map(augment => (augment?.missing ? '' : (augment?.augmentId ?? augment?.id ?? '')))
@@ -129,10 +136,12 @@ const liveHighlightState = computed(() => highlightMode.value !== 'live' ? 'off'
   keyConfigured: true,
   sawAnalyzing: liveSawAnalyzing.value,
   waitedMs: liveWaitedMs.value,
+  autoAnalyze: liveAutoAnalyze.value,
 }))
 const isLiveWaiting = computed(() => liveHighlightState.value === 'waiting')
 watch(liveCandidateKey, () => {
   // 候选变了（新一轮或重随）：重新开始等这一组的结果。
+  refreshLiveAutoAnalyze()
   liveSawAnalyzing.value = liveAdvisorSession.value?.analyzing === true
   liveWaitedMs.value = 0
   if (liveWaitTimer) clearTimeout(liveWaitTimer)
@@ -479,6 +488,7 @@ onMounted(() => {
   unsubscribeEvents.push(electronAPI.events.on('live-advisor-session-changed', (session) => {
     liveAdvisorSession.value = session || null
   }))
+  refreshLiveAutoAnalyze()
   electronAPI.liveAdvisor?.getSession?.()
     .then((session) => { liveAdvisorSession.value = session || null })
     .catch(() => {})

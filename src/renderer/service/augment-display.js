@@ -123,13 +123,16 @@ export const LIVE_HIGHLIGHT_MAX_WAIT_MS = 25000
  * - 'live'：实时结果已覆盖当前候选，钻石色框
  * - 'waiting'：结果还没回来，先不高亮任何一张（不显示金色框）
  * - 'fallback'：没配 Key / 这次分析失败 / 等超时，退回胜率高亮
+ * autoAnalyze 为 false（选海克斯时不自动分析，默认）时没有结果可等：直接按胜率高亮，
+ * 用户点悬浮按钮手动分析期间才显示等待，结果回来换成钻石色框。
  */
 export const getLiveHighlightState = ({
   augments = [], session = null, keyConfigured = false, sawAnalyzing = false, waitedMs = 0,
-  maxWaitMs = LIVE_HIGHLIGHT_MAX_WAIT_MS,
+  maxWaitMs = LIVE_HIGHLIGHT_MAX_WAIT_MS, autoAnalyze = true,
 } = {}) => {
   if (getLiveAdvisorBestAugmentId(augments, session) != null) return 'live'
   if (!keyConfigured || waitedMs >= maxWaitMs) return 'fallback'
+  if (!autoAnalyze && !session?.analyzing) return 'fallback'
   const result = session?.result
   if (sawAnalyzing && !session?.analyzing && result && !result.success) return 'fallback'
   return 'waiting'

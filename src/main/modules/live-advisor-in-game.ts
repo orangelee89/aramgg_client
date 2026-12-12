@@ -1,12 +1,17 @@
 /**
  * fork：实时决策的局内展示。
- * - 阵亡自动弹出局内速查（分析结果到了会实时刷新），复活后收起；
- * - 对局中在屏幕左上角挂一个小按钮，点一下立即分析一次并弹出速查，按住可拖动，位置会记住。
- * 两项都只在配置了个人 API Key 时生效，可在首页「实时对局决策」里关掉。
+ * - 对局中在屏幕左上角挂一个小按钮，点一下立即分析一次并弹出速查，按住可拖动，位置会记住（默认开）；
+ * - 阵亡自动分析并弹出局内速查，复活后收起（默认关）；
+ * - 选海克斯时自动分析（默认关）。
+ * 默认只靠悬浮按钮手动分析，省线上额度；开关在「斑马设置」。
  */
 import { screen, type Rectangle } from 'electron'
 import type { GameflowPhase } from '../../shared/ipc-contract.ts'
-import type { LiveAdvisorInGamePrefs } from '../../shared/live-advisor-types.ts'
+import {
+    LIVE_ADVISOR_AUTO_ANALYZE_STORE_KEY,
+    LIVE_ADVISOR_DEATH_POPUP_STORE_KEY,
+    type LiveAdvisorInGamePrefs,
+} from '../../shared/live-advisor-types.ts'
 import { getLiveAdvisorSource, isLiveAdvisorAvailable, setLiveAdvisorSource } from '../services/live-advisor/service.ts'
 import {
     analyzeLiveAdvisorManually,
@@ -24,7 +29,8 @@ import {
 import { ADVISOR_BUTTON_SIZE, ensureAdvisorButtonWindow, getAdvisorButtonWindow } from './window-manager.ts'
 import { fitWindowPositionToWorkArea, parseWindowPosition, type WindowPosition } from './window-position.ts'
 
-export const DEATH_POPUP_KEY = 'liveAdvisor.deathPopup'
+export const DEATH_POPUP_KEY = LIVE_ADVISOR_DEATH_POPUP_STORE_KEY
+export const AUTO_ANALYZE_KEY = LIVE_ADVISOR_AUTO_ANALYZE_STORE_KEY
 export const IN_GAME_BUTTON_KEY = 'liveAdvisor.inGameButton'
 export const BUTTON_POSITION_KEY = 'windows.advisorButtonPosition'
 /** 阵亡速查最多留多久（正常情况下复活就收起）。 */
@@ -42,7 +48,8 @@ let drag: { offset: WindowPosition; start: WindowPosition; moved: boolean; timer
 export function getLiveAdvisorInGamePrefs(): LiveAdvisorInGamePrefs {
     return {
         localEngine: getLiveAdvisorSource() === 'local',
-        deathPopup: store.get(DEATH_POPUP_KEY) !== false,
+        autoAnalyze: store.get(AUTO_ANALYZE_KEY) === true,
+        deathPopup: store.get(DEATH_POPUP_KEY) === true,
         inGameButton: store.get(IN_GAME_BUTTON_KEY) !== false,
     }
 }
@@ -50,6 +57,7 @@ export function getLiveAdvisorInGamePrefs(): LiveAdvisorInGamePrefs {
 export function setLiveAdvisorInGamePrefs(input: unknown): LiveAdvisorInGamePrefs {
     const patch = (input && typeof input === 'object' ? input : {}) as Partial<LiveAdvisorInGamePrefs>
     if (typeof patch.localEngine === 'boolean') setLiveAdvisorSource(patch.localEngine ? 'local' : 'online')
+    if (typeof patch.autoAnalyze === 'boolean') store.set(AUTO_ANALYZE_KEY, patch.autoAnalyze)
     if (typeof patch.deathPopup === 'boolean') store.set(DEATH_POPUP_KEY, patch.deathPopup)
     if (typeof patch.inGameButton === 'boolean') store.set(IN_GAME_BUTTON_KEY, patch.inGameButton)
     refreshAdvisorButton()

@@ -110,7 +110,7 @@ export function clearLiveAdvisorApiKey(): LiveAdvisorKeyStatusResult {
 
 export const hasLiveAdvisorApiKey = (): boolean => Boolean(keyStore.readPlainKey())
 
-/** fork：推荐来源。local = 本机计算（默认，不耗额度）；online = 上游线上服务。 */
+/** fork：推荐来源。online = 上游线上服务（默认）；local = 本机计算（不耗额度）。 */
 export const getLiveAdvisorSource = (): LiveAdvisorSource =>
   normalizeLiveAdvisorSource(store.get(LIVE_ADVISOR_SOURCE_STORE_KEY))
 

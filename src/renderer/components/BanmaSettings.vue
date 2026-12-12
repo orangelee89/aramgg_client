@@ -89,14 +89,16 @@ const definitions = [
     titleKey: 'preferences.teammateAnalysisTitle', descriptionKey: 'preferences.teammateAnalysisDescription' },
   { key: 'aramBenchNoCooldown', storeKey: 'aram.benchNoCooldown', defaultValue: false,
     titleKey: 'preferences.benchNoCooldownTitle', descriptionKey: 'preferences.benchNoCooldownDescription' },
-  { key: 'localEngine', inGamePref: 'localEngine', defaultValue: true,
+  { key: 'localEngine', inGamePref: 'localEngine', defaultValue: false,
     titleKey: 'banmaSettings.localEngineTitle', descriptionKey: 'banmaSettings.localEngineDescription' },
   { key: 'shareMatchData', storeKey: 'banma.shareMatchData', defaultValue: true,
     titleKey: 'banmaSettings.shareMatchDataTitle', descriptionKey: 'banmaSettings.shareMatchDataDescription' },
-  { key: 'deathPopup', inGamePref: 'deathPopup', defaultValue: true,
-    titleKey: 'banmaSettings.autoDetectTitle', descriptionKey: 'banmaSettings.autoDetectDescription' },
   { key: 'inGameButton', inGamePref: 'inGameButton', defaultValue: true,
     titleKey: 'banmaSettings.floatButtonTitle', descriptionKey: 'banmaSettings.floatButtonDescription' },
+  { key: 'autoAnalyze', inGamePref: 'autoAnalyze', defaultValue: false,
+    titleKey: 'banmaSettings.autoAnalyzeTitle', descriptionKey: 'banmaSettings.autoAnalyzeDescription' },
+  { key: 'deathPopup', inGamePref: 'deathPopup', defaultValue: false,
+    titleKey: 'banmaSettings.autoDetectTitle', descriptionKey: 'banmaSettings.autoDetectDescription' },
 ]
 
 const switchItems = computed(() => definitions.map(item => ({

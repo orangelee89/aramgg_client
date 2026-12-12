@@ -12,11 +12,18 @@ export interface LiveAdvisorKeyStatus {
   apiOrigin: string
 }
 
+/** fork：选海克斯时是否自动分析（默认关，手动点悬浮按钮分析）。 */
+export const LIVE_ADVISOR_AUTO_ANALYZE_STORE_KEY = 'liveAdvisor.autoAnalyze'
+/** fork：阵亡时是否自动分析并弹出局内速查（默认关）。 */
+export const LIVE_ADVISOR_DEATH_POPUP_STORE_KEY = 'liveAdvisor.deathPopup'
+
 /** fork：局内展示开关。 */
 export interface LiveAdvisorInGamePrefs {
-  /** fork：true = 本机计算（不耗额度），false = 上游线上服务 */
+  /** fork：true = 本机计算（不耗额度），false = 上游线上服务（默认；没有 Key 时自动用本机计算） */
   localEngine: boolean
-  /** 阵亡时自动弹出局内速查 */
+  /** 海克斯卡片出现时自动分析一次（默认关） */
+  autoAnalyze: boolean
+  /** 阵亡时自动分析并弹出局内速查（默认关） */
   deathPopup: boolean
   /** 对局中在左上角显示「实时决策」按钮 */
   inGameButton: boolean
@@ -58,10 +65,13 @@ export interface LiveAdvisorRequestInput {
   }
 }
 
-/** fork：本地智能推荐的来源开关。local = 本机用公式和本地数据计算；online = 上游作者服务器。 */
+/**
+ * fork：推荐来源开关。local = 本机用公式和本地数据计算；online = 上游作者服务器（默认）。
+ * 选了 online 但没有 Key、或线上请求失败时，仍会自动用本机计算。
+ */
 export type LiveAdvisorSource = 'local' | 'online'
 export const LIVE_ADVISOR_SOURCE_STORE_KEY = 'liveAdvisor.source'
-export const DEFAULT_LIVE_ADVISOR_SOURCE: LiveAdvisorSource = 'local'
+export const DEFAULT_LIVE_ADVISOR_SOURCE: LiveAdvisorSource = 'online'
 export const normalizeLiveAdvisorSource = (value: unknown): LiveAdvisorSource =>
   value === 'online' || value === 'local' ? value : DEFAULT_LIVE_ADVISOR_SOURCE
 
