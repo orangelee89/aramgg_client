@@ -6,7 +6,8 @@
 // 不接收、不保存玩家名 / Riot ID 和对局原始 ID。PUUID 是为了黑名单功能和把同一个人的多局归到一起。
 // 请求体字段全部按白名单严格校验，多余字段直接丢弃。
 
-const MAX_BODY_BYTES = 256 * 1024
+// 一批 10 局、每人带满 50 项数值时约 190 KB，留一倍余量。
+const MAX_BODY_BYTES = 512 * 1024
 // 每局写 2 条语句（对局 + 玩家索引），免费版每次请求最多 50 条查询，所以一次最多 20 局。
 const MAX_GAMES_PER_REQUEST = 20
 const MAX_REQUESTS_PER_DAY = 300
@@ -19,6 +20,11 @@ export const STAT_KEYS = [
   'damageSelfMitigated', 'totalHeal', 'totalHealsOnTeammates', 'totalDamageShieldedOnTeammates', 'timeCCingOthers',
   'goldEarned', 'champLevel', 'totalMinionsKilled', 'damageDealtToTurrets', 'doubleKills', 'tripleKills',
   'quadraKills', 'pentaKills', 'largestKillingSpree', 'totalTimeSpentDead', 'spell1Id', 'spell2Id',
+  'goldSpent', 'totalDamageDealt', 'largestCriticalStrike', 'totalTimeCCDealt', 'damageDealtToObjectives',
+  'damageDealtToBuildings', 'turretTakedowns', 'inhibitorTakedowns', 'killingSprees', 'largestMultiKill',
+  'longestTimeSpentLiving', 'timePlayed', 'champExperience', 'totalUnitsHealed', 'itemsPurchased',
+  'consumablesPurchased', 'spell1Casts', 'spell2Casts', 'spell3Casts', 'spell4Casts', 'summoner1Casts',
+  'summoner2Casts', 'perk0', 'perkPrimaryStyle', 'perkSubStyle',
 ]
 const MAX_STAT_VALUE = 100_000_000
 

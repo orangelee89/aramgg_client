@@ -6,6 +6,7 @@ import {
   buildForkCollectorGame,
   collectForkParticipantStats,
   drainForkCollector,
+  flattenForkPerks,
   FORK_COLLECTOR_STAT_KEYS,
   normalizeCollectorOrigin,
 } from '../../src/main/services/match-history/fork-collector.ts'
@@ -217,6 +218,23 @@ describe('fork 对局收集：上传', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2)
   })
 
+  it('符文统一摊平成基石、主系、副系；结构对不上时不带', () => {
+    const nested = { perks: { statPerks: { offense: 5008 }, styles: [
+      { description: 'subStyle', style: 8100, selections: [{ perk: 8139 }] },
+      { description: 'primaryStyle', style: 8000, selections: [{ perk: 8008 }, { perk: 9111 }] },
+    ] } }
+    expect(flattenForkPerks(nested)).toEqual({ perk0: 8008, perkPrimaryStyle: 8000, perkSubStyle: 8100 })
+    expect(flattenForkPerks({ perk0: 8010, perkPrimaryStyle: 8000, perkSubStyle: 8400, perks: nested.perks }))
+      .toEqual({ perk0: 8010, perkPrimaryStyle: 8000, perkSubStyle: 8400 })
+    expect(flattenForkPerks({ perks: { styles: 'oops' } })).toEqual({})
+    expect(flattenForkPerks(null)).toEqual({})
+    // 摊平后的三个数和技能次数、金币去向等第二批字段一样进白名单
+    expect(collectForkParticipantStats({ ...flattenForkPerks(nested), goldSpent: 13200, spell1Casts: 88, largestCriticalStrike: 1432, challenges: 1 }))
+      .toEqual({ goldSpent: 13200, spell1Casts: 88, largestCriticalStrike: 1432, perk0: 8008, perkPrimaryStyle: 8000, perkSubStyle: 8100 })
+    expect(FORK_COLLECTOR_STAT_KEYS).toHaveLength(50)
+    expect(new Set(FORK_COLLECTOR_STAT_KEYS).size).toBe(50)
+  })
+
   it('带满数值统计的一批也不超过收集端的体积上限', async () => {
     const fetchImpl = okFetch()
     const games = Array.from({ length: 10 }, (_unused, index) => {
@@ -230,7 +248,7 @@ describe('fork 对局收集：上传', () => {
       enabled: true, origin: 'https://c.example', games, statePath, clientVersion: '0.0.8', fetchImpl: fetchImpl as unknown as typeof fetch,
     })
     expect(fetchImpl).toHaveBeenCalledTimes(1)
-    expect(String(fetchImpl.mock.calls[0][1]?.body).length).toBeLessThan(256 * 1024 / 2)
+    expect(String(fetchImpl.mock.calls[0][1]?.body).length).toBeLessThan(512 * 1024 / 2)
   })
 
   it('每次最多传限定的批数，避免第一次把几百局一口气全发出去', async () => {

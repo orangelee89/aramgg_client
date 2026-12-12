@@ -26,7 +26,8 @@ const MAX_REMEMBERED_HASHES = 50_000
 
 /**
  * 允许带出去的数值统计（白名单）。键名沿用对局接口的原名，收集端按同一份名单校验。
- * spell1Id/spell2Id 是召唤师技能。
+ * spell1Id/spell2Id 是召唤师技能；perk0 是基石符文，perkPrimaryStyle/perkSubStyle 是主系和副系。
+ * 接口里没有的字段会自动跳过，所以名单可以放宽：对局过后就没法再补，宁可先多存。
  */
 export const FORK_COLLECTOR_STAT_KEYS = [
   'totalDamageDealtToChampions', 'physicalDamageDealtToChampions', 'magicDamageDealtToChampions',
@@ -34,8 +35,35 @@ export const FORK_COLLECTOR_STAT_KEYS = [
   'damageSelfMitigated', 'totalHeal', 'totalHealsOnTeammates', 'totalDamageShieldedOnTeammates', 'timeCCingOthers',
   'goldEarned', 'champLevel', 'totalMinionsKilled', 'damageDealtToTurrets', 'doubleKills', 'tripleKills',
   'quadraKills', 'pentaKills', 'largestKillingSpree', 'totalTimeSpentDead', 'spell1Id', 'spell2Id',
+  // 第二批：金币去向、暴击、控制、推塔、存活、技能释放次数、符文。后面算模型可能用得上，先存下来。
+  'goldSpent', 'totalDamageDealt', 'largestCriticalStrike', 'totalTimeCCDealt', 'damageDealtToObjectives',
+  'damageDealtToBuildings', 'turretTakedowns', 'inhibitorTakedowns', 'killingSprees', 'largestMultiKill',
+  'longestTimeSpentLiving', 'timePlayed', 'champExperience', 'totalUnitsHealed', 'itemsPurchased',
+  'consumablesPurchased', 'spell1Casts', 'spell2Casts', 'spell3Casts', 'spell4Casts', 'summoner1Casts',
+  'summoner2Casts', 'perk0', 'perkPrimaryStyle', 'perkSubStyle',
 ] as const
 const STAT_FALLBACK_KEYS: Record<string, string> = { spell1Id: 'summoner1Id', spell2Id: 'summoner2Id' }
+/** 从对局接口原始数据里要保留的字段名（白名单本身加上它们的别名），给战绩服务精简数据时用。 */
+export const FORK_COLLECTOR_RAW_STAT_KEYS: readonly string[] = [...FORK_COLLECTOR_STAT_KEYS, ...Object.values(STAT_FALLBACK_KEYS)]
+
+/**
+ * 符文在新接口里是嵌套结构（perks.styles[].selections[].perk），老接口是摊平的 perk0 / perkPrimaryStyle。
+ * 统一摊平成基石、主系、副系三个数；结构对不上时返回空对象。
+ */
+export function flattenForkPerks(raw: Record<string, unknown> | null | undefined): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object') return {}
+  if (raw.perk0 != null || raw.perkPrimaryStyle != null) {
+    return { perk0: raw.perk0, perkPrimaryStyle: raw.perkPrimaryStyle, perkSubStyle: raw.perkSubStyle }
+  }
+  const perks = raw.perks as { styles?: unknown } | null | undefined
+  const styles = (Array.isArray(perks?.styles) ? perks.styles : [])
+    .filter((style): style is Record<string, unknown> => Boolean(style) && typeof style === 'object')
+  if (!styles.length) return {}
+  const primary = styles.find((style) => style.description === 'primaryStyle') ?? styles[0]
+  const sub = styles.find((style) => style.description === 'subStyle') ?? styles[1]
+  const first = Array.isArray(primary.selections) ? primary.selections[0] as { perk?: unknown } | undefined : undefined
+  return { perk0: first?.perk, perkPrimaryStyle: primary.style, perkSubStyle: sub?.style }
+}
 const MAX_STAT_VALUE = 100_000_000
 const PUUID_PATTERN = /^[a-zA-Z0-9-]{8,128}$/
 

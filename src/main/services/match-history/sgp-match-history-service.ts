@@ -2,6 +2,7 @@ import axios from 'axios'
 import logger from '../../modules/logger.ts'
 import type LCUService from '../lcu/lcu-service.ts'
 import { logMatchHistoryDev } from './dev-diagnostics.ts'
+import { flattenForkPerks, FORK_COLLECTOR_RAW_STAT_KEYS } from './fork-collector.ts'
 
 export const HEXTECH_ARAM_QUEUE_ID = 2400
 export const HEXTECH_ARAM_QUEUE_TAG = `q_${HEXTECH_ARAM_QUEUE_ID}`
@@ -101,22 +102,9 @@ function compactParticipant(value: unknown): AnyRecord | null {
     totalDamageDealtToChampions: value.totalDamageDealtToChampions,
     totalDamageTaken: value.totalDamageTaken,
     totalHeal: value.totalHeal,
-    // fork：下面这些只用于 fork 的对局统计（各英雄的伤害类型占比、承伤、治疗等），接口没给时就是 undefined。
-    physicalDamageDealtToChampions: value.physicalDamageDealtToChampions,
-    magicDamageDealtToChampions: value.magicDamageDealtToChampions,
-    trueDamageDealtToChampions: value.trueDamageDealtToChampions,
-    physicalDamageTaken: value.physicalDamageTaken,
-    magicDamageTaken: value.magicDamageTaken,
-    trueDamageTaken: value.trueDamageTaken,
-    damageSelfMitigated: value.damageSelfMitigated,
-    totalHealsOnTeammates: value.totalHealsOnTeammates,
-    totalDamageShieldedOnTeammates: value.totalDamageShieldedOnTeammates,
-    timeCCingOthers: value.timeCCingOthers,
-    champLevel: value.champLevel,
-    doubleKills: value.doubleKills,
-    largestKillingSpree: value.largestKillingSpree,
-    totalTimeSpentDead: value.totalTimeSpentDead,
-    damageDealtToTurrets: value.damageDealtToTurrets,
+    // fork：对局统计用的数值（伤害类型、承伤、治疗、技能次数、符文等），名单在 fork-collector.ts，接口没给的就是 undefined。
+    ...Object.fromEntries(FORK_COLLECTOR_RAW_STAT_KEYS.map((key) => [key, value[key]])),
+    ...flattenForkPerks(value),
     summoner1Id: value.summoner1Id,
     summoner2Id: value.summoner2Id,
     spell1Id: value.spell1Id,
@@ -163,6 +151,25 @@ function compactSummary(value: AnyRecord): AnyRecord {
   }
 }
 
+// fork：记一次对局接口实际给了哪些字段（只记字段名，不记任何值），用来核对上面的名单有没有漏。
+// 返回是否记了：调用方（每个服务实例）记过一次就不再记。
+function logParticipantFields(payload: unknown): boolean {
+  const entry = isRecord(payload) && Array.isArray(payload.games)
+    ? payload.games.find((game) => isRecord(game) && isRecord(game.json) && Array.isArray(game.json.participants) && game.json.participants.some(isRecord))
+    : null
+  if (!isRecord(entry) || !isRecord(entry.json)) return false
+  const json = entry.json
+  const participant = (json.participants as unknown[]).find(isRecord)
+  if (!participant) return false
+  logger.info('[sgp-match-history] participant fields', {
+    fields: Object.keys(participant).sort().join(','),
+    challenges: isRecord(participant.challenges) ? Object.keys(participant.challenges).sort().join(',') : null,
+    perks: isRecord(participant.perks) ? Object.keys(participant.perks).sort().join(',') : null,
+    game: Object.keys(json).sort().join(','),
+  })
+  return true
+}
+
 function getSummaryGames(payload: unknown): AnyRecord[] {
   if (!isRecord(payload) || !Array.isArray(payload.games)) {
     throw new Error('SGP match-history response did not contain a games array')
@@ -189,6 +196,8 @@ export class SgpMatchHistoryInterruptedError extends Error {
 }
 
 export class SgpMatchHistoryService {
+  private loggedParticipantFields = false
+
   constructor(private readonly lcuService: LCUService) {}
 
   async getHextechAramSummaries(
@@ -251,6 +260,7 @@ export class SgpMatchHistoryService {
           throw new SgpMatchHistoryInterruptedError()
         }
         const games = getSummaryGames(response.data)
+        if (!this.loggedParticipantFields) this.loggedParticipantFields = logParticipantFields(response.data)
         logMatchHistoryDev('SGP summary request completed', {
           platformId: normalizePlatformId(platformId),
           startIndex: normalizedStartIndex,
