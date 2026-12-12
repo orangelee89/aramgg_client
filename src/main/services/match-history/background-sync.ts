@@ -15,6 +15,7 @@ import path from 'node:path'
 import { FORK_MATCH_COLLECTOR_ORIGIN, IS_FORK_BUILD } from '../../fork-info.ts'
 import { getMatchHistoryDataDir } from '../../modules/app-paths.ts'
 import store from '../../modules/app-store.ts'
+import { drainForkAdviceSamples, FORK_ADVICE_SAMPLES_FILE } from '../live-advisor/fork-advice-samples.ts'
 import { drainForkCollector, FORK_COLLECTOR_STATE_FILE, FORK_COLLECTOR_STORE_KEY } from './fork-collector.ts'
 import type { LocalMatchHistoryService } from './local-match-history-service.ts'
 
@@ -59,6 +60,17 @@ async function runForkCollector(service: LocalMatchHistoryService): Promise<void
     })
     if (result.status === 'uploaded' || result.status === 'failed') {
       logger.info('[fork-collector] match upload', result)
+    }
+    // 线上实时决策的「输入 + 上游建议」样本，同一个开关、同一个收集端。
+    const advice = await drainForkAdviceSamples({
+      enabled: store.get(FORK_COLLECTOR_STORE_KEY) !== false,
+      origin,
+      filePath: path.join(getMatchHistoryDataDir(), FORK_ADVICE_SAMPLES_FILE),
+      games: await service.getStoredGames(),
+      clientVersion: backgroundSyncClientVersion,
+    })
+    if (advice.status === 'uploaded' || advice.status === 'failed') {
+      logger.info('[fork-collector] advice sample upload', advice)
     }
   } catch (error) {
     logger.debug('[fork-collector] skipped', { error: error instanceof Error ? error.message : String(error) })

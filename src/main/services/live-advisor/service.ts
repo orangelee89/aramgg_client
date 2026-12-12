@@ -21,6 +21,7 @@ import { getLCUServiceInstance } from '../lcu/lcu-service.ts'
 import { mapClientLocaleToApiLocale, requestLiveMatchAdvice } from './advisor-client.ts'
 import { analyzeLiveMatchLocally } from '../local-advisor/service.ts'
 import { LiveAdvisorApiKeyStore, type SafeStorageAdapter } from './api-key-store.ts'
+import { recordForkAdviceSample } from './fork-advice-recorder.ts'
 import { summarizeAnalyzeResultForLog, summarizeRequestForLog, summarizeSnapshotForLog } from './diagnostics.ts'
 import {
   buildFallbackMatchSnapshot,
@@ -305,6 +306,8 @@ export async function analyzeLiveMatch(
 
   if (result.success) {
     logger.info('[live-advisor] analyze succeeded', logPayload)
+    // fork：把这次的输入和上游返回的建议记下来（回大厅后上传到 fork 自己的收集端），不等它完成。
+    if (result.data) void recordForkAdviceSample({ snapshot, requestBody, response: result.data })
   } else {
     logger.warn('[live-advisor] analyze failed', logPayload)
     // fork：线上失败（额度用完、服务器超时等）时用本地计算兜底，保证局内总有结果。
