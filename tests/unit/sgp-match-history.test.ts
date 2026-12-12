@@ -94,6 +94,48 @@ describe('SGP match-history collection', () => {
     expect(axios.get).toHaveBeenCalledTimes(1)
   })
 
+  it('fork：保留对局统计名单里的数值并把符文摊平，日志只记字段名', async () => {
+    const logger = (await import('../../src/main/modules/logger.ts')).default
+    vi.mocked(axios.get).mockResolvedValue({ data: { games: [{ json: {
+      gameId: 456, gameDuration: 900, participants: [{
+        participantId: 1, puuid, riotIdGameName: 'SecretName', championId: 266, teamId: 100, win: true, kills: 9,
+        physicalDamageDealtToChampions: 15_000, magicDamageDealtToChampions: 4_000, trueDamageTaken: 800,
+        goldSpent: 13_200, largestCriticalStrike: 1_432, spell1Casts: 88, timePlayed: 900,
+        perks: { statPerks: { offense: 5008 }, styles: [
+          { description: 'primaryStyle', style: 8000, selections: [{ perk: 8008 }] },
+          { description: 'subStyle', style: 8100, selections: [{ perk: 8139 }] },
+        ] },
+        challenges: { teamDamagePercentage: 0.31, huge: 'payload' },
+      }],
+    } }] } })
+    const games = await new SgpMatchHistoryService(createLcuService()).getHextechAramSummaries(puuid, 'HN1', 0, 10)
+    expect(games[0].participants[0]).toMatchObject({
+      physicalDamageDealtToChampions: 15_000, magicDamageDealtToChampions: 4_000, trueDamageTaken: 800,
+      goldSpent: 13_200, largestCriticalStrike: 1_432, spell1Casts: 88, timePlayed: 900,
+      perk0: 8008, perkPrimaryStyle: 8000, perkSubStyle: 8100,
+    })
+    expect(games[0].participants[0]).not.toHaveProperty('perks')
+    expect(games[0].participants[0]).not.toHaveProperty('challenges')
+
+    // 存到本机的那份带上这些数值
+    const stored = normalizeGame({
+      ...games[0], platformId: 'HN1', queueId: 2400, gameMode: 'KIWI', gameType: 'MATCHED_GAME', gameVersion: '16.24',
+      mapId: 12, gameCreation: 1_000, gameDuration: 900, endOfGameResult: 'GameComplete',
+    }, 'HN1', 2_000)
+    expect(stored).not.toBeNull()
+    expect(stored?.participants[0].stats).toMatchObject({ physicalDamageDealtToChampions: 15_000, spell1Casts: 88, perk0: 8008 })
+
+    // 字段核对日志：只有字段名，没有名字、PUUID 或任何数值
+    const fieldLog = vi.mocked(logger.info).mock.calls.find(([message]) => message === '[sgp-match-history] participant fields')
+    expect(fieldLog).toBeTruthy()
+    const logged = JSON.stringify(fieldLog?.[1])
+    expect(logged).toContain('physicalDamageDealtToChampions')
+    expect(logged).toContain('teamDamagePercentage')
+    expect(logged).not.toContain('SecretName')
+    expect(logged).not.toContain(puuid)
+    expect(logged).not.toContain('15000')
+  })
+
   it('normalizes flat SGP SUMMARY participants without per-game LCU requests', () => {
     const game = normalizeGame({
       gameId: 123,
