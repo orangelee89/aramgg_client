@@ -17,6 +17,20 @@ import type { StoredMatchHistoryGame } from './types.ts'
 
 export const FORK_COLLECTOR_STORE_KEY = 'banma.shareMatchData'
 export const FORK_COLLECTOR_STATE_FILE = 'fork-collector-v1.json'
+
+/**
+ * 上传节奏（用户要求，不用每局都传）：app 启动后第一次空闲时传一次，之后最多每小时一次；
+ * 上一次因为网络等原因失败时，十分钟后可以再试。节奏只记在内存里，所以每次启动都会先传一次。
+ */
+export const FORK_COLLECTOR_INTERVAL_MS = 60 * 60 * 1000
+export const FORK_COLLECTOR_RETRY_MS = 10 * 60 * 1000
+export interface ForkCollectorSchedule {
+  lastRunAt: number | null
+  lastFailed: boolean
+}
+export const isForkCollectorDue = (schedule: ForkCollectorSchedule, now: number): boolean =>
+  schedule.lastRunAt == null
+  || now - schedule.lastRunAt >= (schedule.lastFailed ? FORK_COLLECTOR_RETRY_MS : FORK_COLLECTOR_INTERVAL_MS)
 const MAYHEM_QUEUE_ID = 2400
 // 带满数值统计时一局约 10KB，10 局一批远低于收集端 256KB 的上限。
 const BATCH_SIZE = 10

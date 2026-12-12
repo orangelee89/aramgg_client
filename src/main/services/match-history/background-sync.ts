@@ -17,7 +17,9 @@ import { getMatchHistoryDataDir } from '../../modules/app-paths.ts'
 import store from '../../modules/app-store.ts'
 import { drainForkAdviceSamples, FORK_ADVICE_SAMPLES_FILE } from '../live-advisor/fork-advice-samples.ts'
 import { drainForkAugmentOffers, FORK_AUGMENT_OFFERS_FILE } from '../live-advisor/fork-augment-offers.ts'
-import { drainForkCollector, FORK_COLLECTOR_STATE_FILE, FORK_COLLECTOR_STORE_KEY } from './fork-collector.ts'
+import {
+  drainForkCollector, FORK_COLLECTOR_STATE_FILE, FORK_COLLECTOR_STORE_KEY, isForkCollectorDue, type ForkCollectorSchedule,
+} from './fork-collector.ts'
 import type { LocalMatchHistoryService } from './local-match-history-service.ts'
 
 const BACKGROUND_SYNC_START_DELAY_MS = 15 * 1000
@@ -48,10 +50,18 @@ async function loadMatchHistoryConfig() {
  * 只在打包后的 fork 构建里生效；开发环境要测时用 BANMA_COLLECTOR_ORIGIN 指到本机。
  * 失败只记日志，不影响战绩同步。
  */
+// fork：上传不用每局都做——启动后第一次空闲时传一次，之后最多每小时一次（失败时十分钟后再试）。
+const forkCollectorSchedule: ForkCollectorSchedule = { lastRunAt: null, lastFailed: false }
+
 async function runForkCollector(service: LocalMatchHistoryService): Promise<void> {
   if (!IS_FORK_BUILD) return
   try {
     const origin = process.env.BANMA_COLLECTOR_ORIGIN || (app.isPackaged ? FORK_MATCH_COLLECTOR_ORIGIN : '')
+    // 开关关着或没有收集端地址时不算一次；这样用户刚打开开关就能马上传。
+    if (store.get(FORK_COLLECTOR_STORE_KEY) === false || !origin) return
+    if (!isForkCollectorDue(forkCollectorSchedule, Date.now())) return
+    forkCollectorSchedule.lastRunAt = Date.now()
+    forkCollectorSchedule.lastFailed = false
     const result = await drainForkCollector({
       enabled: store.get(FORK_COLLECTOR_STORE_KEY) !== false,
       origin,
@@ -84,7 +94,9 @@ async function runForkCollector(service: LocalMatchHistoryService): Promise<void
     if (offers.status === 'uploaded' || offers.status === 'failed') {
       logger.info('[fork-collector] augment offer upload', offers)
     }
+    forkCollectorSchedule.lastFailed = [result, advice, offers].some((entry) => entry.status === 'failed')
   } catch (error) {
+    forkCollectorSchedule.lastFailed = true
     logger.debug('[fork-collector] skipped', { error: error instanceof Error ? error.message : String(error) })
   }
 }
