@@ -1,5 +1,6 @@
 /**
- * fork：线上实时决策成功后，把这次的输入和上游返回的建议记到本机待传文件。
+ * fork：实时决策出结果后，把这次的输入和得到的建议记到本机待传文件，并标明来源：
+ * upstream = 原作者的线上服务，banma = 斑马本机计算（fallback 写明是线上出了什么问题才改用本机）。
  * 这里只是 Electron 侧的薄封装（读开关、读当前对局 ID、定位文件），整理和上传逻辑在 fork-advice-samples.ts。
  * 任何失败都只记日志，不影响分析结果的展示。
  */
@@ -11,7 +12,9 @@ import store from '../../modules/app-store.ts'
 import logger from '../../modules/logger.ts'
 import { getLCUServiceInstance } from '../lcu/lcu-service.ts'
 import { FORK_COLLECTOR_STORE_KEY } from '../match-history/fork-collector.ts'
-import { appendForkAdviceSample, buildForkAdviceSample, FORK_ADVICE_SAMPLES_FILE } from './fork-advice-samples.ts'
+import {
+  appendForkAdviceSample, buildForkAdviceSample, FORK_ADVICE_SAMPLES_FILE, type ForkAdviceSource,
+} from './fork-advice-samples.ts'
 
 export const getForkAdviceSamplesPath = (): string => path.join(getMatchHistoryDataDir(), FORK_ADVICE_SAMPLES_FILE)
 
@@ -28,14 +31,18 @@ async function readCurrentGameId(): Promise<number | null> {
 
 export async function recordForkAdviceSample(input: {
   snapshot: LiveAdvisorMatchSnapshot
+  source: ForkAdviceSource
+  fallback?: string
   requestBody: LiveAdvisorRequestInput
   response: unknown
 }): Promise<void> {
-  // 只记真实对局里的线上结果；示例对局、选人阶段的预估不记。
+  // 只记真实对局里的结果；示例对局、选人阶段的预估不记。
   if (!IS_FORK_BUILD || input.snapshot.source !== 'live-client') return
   if (store.get(FORK_COLLECTOR_STORE_KEY) === false) return
   try {
     const sample = buildForkAdviceSample({
+      source: input.source,
+      fallback: input.fallback,
       requestBody: input.requestBody,
       combat: input.snapshot.combat,
       response: input.response,
@@ -45,7 +52,7 @@ export async function recordForkAdviceSample(input: {
     })
     if (!sample) return
     const pending = await appendForkAdviceSample(getForkAdviceSamplesPath(), sample)
-    logger.info('[fork-advice] sample recorded', { pending, hasGameId: sample.gameId != null })
+    logger.info('[fork-advice] sample recorded', { source: sample.source, fallback: sample.fallback ?? null, pending, hasGameId: sample.gameId != null })
   } catch (error) {
     logger.debug('[fork-advice] record skipped', { error: error instanceof Error ? error.message : String(error) })
   }

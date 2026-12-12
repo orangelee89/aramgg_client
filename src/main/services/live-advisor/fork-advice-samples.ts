@@ -1,8 +1,10 @@
 /**
- * fork：把线上实时决策的「当时的局面（输入）+ 上游返回的建议（输出）」成对记下来，
+ * fork：把实时决策的「当时的局面（输入）+ 得到的建议（输出）」成对记下来，
  * 回到大厅后上传到 fork 自己的收集端，用来对照上游的结果校准本地智能推荐（背答案）。
  *
- * - 只记正常对局里真实发生的线上分析（用户自己点的或自己开的自动分析），不额外发请求。
+ * - 每条都标明来源，方便日后区分：upstream = 原作者的线上服务；banma = 斑马本机计算。
+ *   本机计算是因为线上出问题才顶上的（比如额度用完），fallback 里写原因。
+ * - 只记正常对局里真实发生的分析（用户自己点的或自己开的自动分析），不额外发请求。
  * - 输入按白名单重建：英雄、装备、海克斯、金币、时间等数字，以及本机算出的敌方等级/装备/击杀。
  *   里面没有玩家名、PUUID、API Key。
  * - 输出原样保留结构（评分、理由、标签等），只去掉图标地址和来源链接，并限制大小。
@@ -53,8 +55,15 @@ export interface ForkAdviceSampleCombat {
   enemies: { championId: number | null; level: number; itemIds: number[]; kills: number }[]
 }
 
+/** 这条建议是谁算的：upstream = 原作者的线上服务，banma = 斑马本机计算。 */
+export type ForkAdviceSource = 'upstream' | 'banma'
+export const FORK_ADVICE_SOURCES: readonly ForkAdviceSource[] = ['upstream', 'banma']
+
 export interface ForkAdviceSample {
   sampleId: string
+  source: ForkAdviceSource
+  /** 只在 banma 上出现：线上因为什么改用了本机（quota_exceeded、request_timeout 等）。 */
+  fallback?: string
   capturedAt: number
   locale: string
   request: ForkAdviceSampleRequest
@@ -172,6 +181,8 @@ function buildCombat(combat: LiveAdvisorCombatSnapshot | undefined): ForkAdviceS
 
 /** 把一次线上分析的输入和输出整理成一条样本；输入不合法或输出太大时返回 null。 */
 export function buildForkAdviceSample(input: {
+  source: ForkAdviceSource
+  fallback?: string
   requestBody: LiveAdvisorRequestInput
   combat?: LiveAdvisorCombatSnapshot
   response: unknown
@@ -179,6 +190,7 @@ export function buildForkAdviceSample(input: {
   capturedAt: number
   gameId?: number | null
 }): PendingForkAdviceSample | null {
+  if (!FORK_ADVICE_SOURCES.includes(input.source)) return null
   const request = buildRequest(input.requestBody)
   const response = sanitizeAdviceJson(input.response)
   if (!request || !response || typeof response !== 'object' || Array.isArray(response)) return null
@@ -188,6 +200,9 @@ export function buildForkAdviceSample(input: {
   const combat = buildCombat(input.combat)
   const sample: PendingForkAdviceSample = {
     sampleId: randomBytes(16).toString('hex'),
+    source: input.source,
+    ...(input.source === 'banma' && typeof input.fallback === 'string' && /^[a-z_]{1,40}$/.test(input.fallback)
+      ? { fallback: input.fallback } : {}),
     capturedAt: Number.isFinite(input.capturedAt) ? Math.floor(input.capturedAt) : Date.now(),
     locale: /^[A-Za-z-]{2,12}$/.test(input.locale) ? input.locale : 'zh-CN',
     request,
@@ -224,10 +239,23 @@ async function writePending(filePath: string, samples: PendingForkAdviceSample[]
   await fs.rename(temporary, filePath)
 }
 
+/** 超过上限时先丢最旧的本机计算样本（能随时重算），原作者的样本尽量留着。 */
+function capPending(samples: PendingForkAdviceSample[]): PendingForkAdviceSample[] {
+  let excess = samples.length - MAX_PENDING_SAMPLES
+  if (excess <= 0) return samples
+  return samples
+    .filter((sample) => {
+      if (excess <= 0 || sample.source === 'upstream') return true
+      excess -= 1
+      return false
+    })
+    .slice(-MAX_PENDING_SAMPLES)
+}
+
 /** 追加一条到本机待传文件。 */
 export function appendForkAdviceSample(filePath: string, sample: PendingForkAdviceSample): Promise<number> {
   return withFile(async () => {
-    const samples = [...await readPending(filePath), sample].slice(-MAX_PENDING_SAMPLES)
+    const samples = capPending([...await readPending(filePath), sample])
     await writePending(filePath, samples)
     return samples.length
   })

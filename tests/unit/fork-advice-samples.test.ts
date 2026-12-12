@@ -55,6 +55,7 @@ const response = () => ({
 })
 
 const build = (overrides: Record<string, unknown> = {}) => buildForkAdviceSample({
+  source: 'upstream',
   requestBody: requestBody() as never,
   combat: combat() as never,
   response: response(),
@@ -73,6 +74,7 @@ describe('fork 建议样本：整理', () => {
     expect(serialized).not.toContain('iconUrl')
     expect(serialized).not.toContain('sourceUrl')
     expect(sample.sampleId).toMatch(/^[0-9a-f]{32}$/)
+    expect(sample.source).toBe('upstream')
     expect(Object.keys(sample.request).sort()).toEqual([
       'allyChampions', 'candidateAugments', 'enemyChampions', 'enemyKeyItems', 'gameState', 'gold', 'myAugments', 'myChampion', 'myItems', 'options',
     ])
@@ -85,12 +87,27 @@ describe('fork 建议样本：整理', () => {
     expect(body.meta.engineVersion).toBe('advisor-7')
   })
 
+  it('每条都标明来源：原作者线上服务或斑马本机计算，本机顶上时带原因', () => {
+    expect(build({ source: 'upstream', fallback: 'quota_exceeded' })).not.toHaveProperty('fallback')
+    const local = build({ source: 'banma', fallback: 'quota_exceeded' })
+    expect(local).toMatchObject({ source: 'banma', fallback: 'quota_exceeded' })
+    expect(build({ source: 'banma' })).not.toHaveProperty('fallback')
+    expect(build({ source: 'banma', fallback: 'Not A Code!' })).not.toHaveProperty('fallback')
+    expect(buildForkAdviceSample({ source: 'someone-else' as never, requestBody: requestBody() as never, response: response(), locale: 'zh-CN', capturedAt: 1 })).toBeNull()
+    // 收集端同样只认这两种来源
+    const { gameId: _gameId, ...upload } = local
+    expect(sanitizeAdviceSample(upload)).toEqual(upload)
+    expect(sanitizeAdviceSample({ ...upload, source: 'someone-else' })).toBeNull()
+    expect(sanitizeAdviceSample({ ...upload, source: undefined })).toBeNull()
+    expect(sanitizeAdviceSample({ ...upload, source: 'upstream' })).not.toHaveProperty('fallback')
+  })
+
   it('没有建议内容、输入不合法或太大的不记', () => {
-    expect(buildForkAdviceSample({ requestBody: requestBody() as never, response: { meta: {} }, locale: 'zh-CN', capturedAt: 1 })).toBeNull()
-    expect(buildForkAdviceSample({ requestBody: { myChampion: 0 } as never, response: response(), locale: 'zh-CN', capturedAt: 1 })).toBeNull()
-    expect(buildForkAdviceSample({ requestBody: requestBody() as never, response: 'oops', locale: 'zh-CN', capturedAt: 1 })).toBeNull()
+    expect(buildForkAdviceSample({ source: 'upstream', requestBody: requestBody() as never, response: { meta: {} }, locale: 'zh-CN', capturedAt: 1 })).toBeNull()
+    expect(buildForkAdviceSample({ source: 'upstream', requestBody: { myChampion: 0 } as never, response: response(), locale: 'zh-CN', capturedAt: 1 })).toBeNull()
+    expect(buildForkAdviceSample({ source: 'upstream', requestBody: requestBody() as never, response: 'oops', locale: 'zh-CN', capturedAt: 1 })).toBeNull()
     const huge = { ...response(), itemRecommendation: { nextItems: Array.from({ length: 40 }, () => ({ reasons: Array.from({ length: 40 }, () => 'x'.repeat(600)) })) } }
-    expect(buildForkAdviceSample({ requestBody: requestBody() as never, response: huge, locale: 'zh-CN', capturedAt: 1 })).toBeNull()
+    expect(buildForkAdviceSample({ source: 'upstream', requestBody: requestBody() as never, response: huge, locale: 'zh-CN', capturedAt: 1 })).toBeNull()
   })
 
   it('通用清洗限制深度、长度和类型', () => {
@@ -148,6 +165,19 @@ describe('fork 建议样本：暂存和上传', () => {
     // 没有待传的就不再发请求
     expect((await drainForkAdviceSamples({ enabled: true, origin: 'https://collector.example', filePath, games, clientVersion: '0.0.8', fetchImpl: fetchImpl as never, now })).status).toBe('idle')
     expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
+  it('本机攒满时先丢最旧的本机计算样本，原作者的样本留着', async () => {
+    const small = (source: 'upstream' | 'banma') => buildForkAdviceSample({
+      source, requestBody: { myChampion: 119 } as never, response: { itemRecommendation: { nextItems: [] } }, locale: 'zh-CN', capturedAt: 1,
+    })!
+    const first = small('upstream')
+    await appendForkAdviceSample(filePath, first)
+    for (let index = 0; index < 300; index += 1) await appendForkAdviceSample(filePath, small('banma'))
+    const stored = (JSON.parse(await readFile(filePath, 'utf8')) as { samples: { sampleId: string; source: string }[] }).samples
+    expect(stored).toHaveLength(300)
+    expect(stored[0].sampleId).toBe(first.sampleId)
+    expect(stored.filter((sample) => sample.source === 'banma')).toHaveLength(299)
   })
 
   it('这局战绩还没同步到本机时先留着，超过一天不带哈希上传', async () => {
