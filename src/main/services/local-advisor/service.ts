@@ -1,7 +1,12 @@
 /**
- * fork：本地智能推荐的数据适配层——把本机已有的英雄/海克斯/装备统计和官方静态数值喂给纯引擎，
- * 返回和线上「实时决策」同一格式的结果。全程不消耗额度，不向任何服务器发送对局信息。
+ * fork：斑马自己的推荐的数据适配层——把本机已有的英雄/海克斯/装备统计和官方静态数值整理成引擎的输入，
+ * 返回和线上「实时决策」同一格式的结果，不消耗上游额度。
+ *
+ * 打包后的 fork 构建先把这份输入发给 fork 自己的云端去算（cloud-advisor.ts，算法在私有仓库）；
+ * 连不上、超时或回包不对时，用本机留着的简化公式（engine.ts）兜底。开发环境默认只用本机公式，
+ * 设了环境变量 BANMA_ADVISOR_ORIGIN 才会请求云端。
  */
+import { app } from 'electron'
 import type {
   LiveAdvisorAnalyzeOptions,
   LiveAdvisorAnalyzeResult,
@@ -16,9 +21,11 @@ import {
   loadItems,
 } from '../../data-loader.ts'
 import logger from '../../modules/logger.ts'
+import { FORK_ADVISOR_CLOUD_ORIGIN } from '../../fork-info.ts'
+import { computeBanmaAdvice } from './cloud-advisor.ts'
 import {
-  computeLocalAdvice,
   type LocalAdvisorAugmentStat,
+  type LocalAdvisorInput,
   type LocalAdvisorItemMeta,
   type LocalAdvisorItemStat,
   type LocalAdvisorLocale,
@@ -78,7 +85,11 @@ export function collectItemStats(build: any): LocalAdvisorItemStat[] {
   }))
 }
 
-export async function analyzeLiveMatchLocally(
+/** 云端计算服务的地址：只有打包后的构建默认会用，开发时用环境变量指定。 */
+const cloudAdvisorOrigin = (): string =>
+  process.env.BANMA_ADVISOR_ORIGIN || (app?.isPackaged ? FORK_ADVISOR_CLOUD_ORIGIN : '')
+
+export async function analyzeLiveMatchWithBanma(
   snapshot: LiveAdvisorMatchSnapshot,
   options: LiveAdvisorAnalyzeOptions = {},
 ): Promise<LiveAdvisorAnalyzeResult> {
@@ -144,7 +155,7 @@ export async function analyzeLiveMatchLocally(
       }
     }
 
-    const data = computeLocalAdvice({
+    const input: LocalAdvisorInput = {
       snapshot: effective,
       locale: locale as LocalAdvisorLocale,
       champion: {
@@ -169,9 +180,15 @@ export async function analyzeLiveMatchLocally(
       gamePatch: build?.patch || me?.version || null,
       dataVersion: staticData?.version ?? null,
       startedAt,
+    }
+    const { data, computedBy, cloudError } = await computeBanmaAdvice({
+      origin: cloudAdvisorOrigin(), clientVersion: app?.getVersion?.() ?? '0.0.0', input,
     })
+    if (cloudError) logger.warn('[local-advisor] cloud advisor failed, used local formulas', { error: cloudError })
     logger.info('[local-advisor] analyze succeeded', {
       durationMs: Date.now() - startedAt,
+      computedBy,
+      engineVersion: data.meta.engineVersion,
       champion: championId,
       damageType: data.champion.damageType,
       confidence: data.meta.confidence,

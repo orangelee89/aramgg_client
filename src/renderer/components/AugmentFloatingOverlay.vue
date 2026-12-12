@@ -132,7 +132,7 @@ const liveCandidateKey = computed(() => previewAugments.value
 const liveHighlightState = computed(() => highlightMode.value !== 'live' ? 'off' : getLiveHighlightState({
   augments: previewAugments.value,
   session: liveAdvisorSession.value,
-  // fork：没有 Key 时主进程改用本机计算，「对局自动计算」始终可用。
+  // fork：没有 Key 时主进程改用斑马自己的计算（云端，连不上时本机公式兜底），「对局自动计算」始终可用。
   keyConfigured: true,
   sawAnalyzing: liveSawAnalyzing.value,
   waitedMs: liveWaitedMs.value,

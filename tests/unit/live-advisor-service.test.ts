@@ -41,7 +41,7 @@ vi.mock('../../src/main/services/live-advisor/advisor-client.ts', async (importO
 })
 
 vi.mock('../../src/main/services/live-advisor/fork-advice-recorder.ts', () => ({ recordForkAdviceSample: recordSample }))
-vi.mock('../../src/main/services/local-advisor/service.ts', () => ({ analyzeLiveMatchLocally: localAnalyze }))
+vi.mock('../../src/main/services/local-advisor/service.ts', () => ({ analyzeLiveMatchWithBanma: localAnalyze }))
 
 import { analyzeLiveMatch, clearLiveAdvisorApiKey, setLiveAdvisorApiKey, setLiveAdvisorSource } from '../../src/main/services/live-advisor/service.ts'
 
