@@ -38,6 +38,10 @@ const MAX_JSON_STRING = 600
 const JSON_KEY_PATTERN = /^[A-Za-z0-9_]{1,40}$/
 const DROPPED_JSON_KEYS = new Set(['iconUrl', 'sourceUrl'])
 const ADVICE_SOURCES = ['upstream', 'banma']
+// 海克斯选择记录：一轮里给了哪几张（含重随），和客户端 fork-augment-offers.ts 的限制一致。
+const MAX_OFFERS_PER_REQUEST = 20
+const MAX_OFFER_BYTES = 16 * 1024
+const MAX_OFFER_SETS = 16
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
@@ -200,6 +204,31 @@ export function sanitizeAdviceSample(sample) {
   return new TextEncoder().encode(JSON.stringify(clean)).length <= MAX_SAMPLE_BYTES ? clean : null
 }
 
+/** 校验一条海克斯选择记录并只保留允许的内容；不合格返回 null。 */
+export function sanitizeAugmentOffer(offer) {
+  if (!offer || typeof offer !== 'object') return null
+  if (typeof offer.offerId !== 'string' || !/^[0-9a-f]{32}$/.test(offer.offerId)) return null
+  if (!isInt(offer.capturedAt, 1_600_000_000_000, 4_102_444_800_000)) return null
+  if (typeof offer.locale !== 'string' || !/^[A-Za-z-]{2,12}$/.test(offer.locale)) return null
+  if (offer.gameHash !== undefined && (typeof offer.gameHash !== 'string' || !/^[0-9a-f]{64}$/.test(offer.gameHash))) return null
+  if (offer.picked !== undefined && !isInt(offer.picked, 1, 999999)) return null
+  if (!Array.isArray(offer.sets) || offer.sets.length === 0 || offer.sets.length > MAX_OFFER_SETS) return null
+  const sets = []
+  for (const set of offer.sets) {
+    if (!set || typeof set !== 'object' || !idList(set.ids, 4) || set.ids.length < 2) return null
+    if (finite(set.t, 0, 7200) === undefined) return null
+    sets.push({ t: set.t, ids: set.ids })
+  }
+  const request = sanitizeAdviceRequest(offer.request)
+  if (!request) return null
+  const combat = sanitizeAdviceCombat(offer.combat)
+  const clean = compact({
+    offerId: offer.offerId, capturedAt: offer.capturedAt, locale: offer.locale,
+    request, combat, sets, picked: offer.picked, gameHash: offer.gameHash,
+  })
+  return new TextEncoder().encode(JSON.stringify(clean)).length <= MAX_OFFER_BYTES ? clean : null
+}
+
 async function sha256Hex(text) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
@@ -265,6 +294,35 @@ async function handleAdvice(request, env) {
   return json({ accepted, rejected })
 }
 
+async function handleOffers(request, env) {
+  const batch = await readBatch(request, env, 'offers', MAX_OFFERS_PER_REQUEST)
+  if (batch.error) return batch.error
+  const accepted = []
+  const rejected = []
+  const statements = []
+  const now = Date.now()
+  for (const offer of batch.items) {
+    const clean = sanitizeAugmentOffer(offer)
+    if (!clean) {
+      if (typeof offer?.offerId === 'string' && /^[0-9a-f]{32}$/.test(offer.offerId)) rejected.push(offer.offerId)
+      continue
+    }
+    accepted.push(clean.offerId)
+    statements.push(env.DB.prepare(
+      'INSERT OR IGNORE INTO augment_offers (offer_id, game_hash, champion_id, game_time, picked, set_count, locale, captured_day, '
+      + 'sets, request, combat, client_version, received_at) '
+      + 'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)',
+    ).bind(
+      clean.offerId, clean.gameHash ?? null, clean.request.myChampion, clean.sets[0].t, clean.picked ?? null, clean.sets.length,
+      clean.locale, new Date(clean.capturedAt).toISOString().slice(0, 10),
+      JSON.stringify(clean.sets), JSON.stringify(clean.request), clean.combat ? JSON.stringify(clean.combat) : null,
+      batch.clientVersion, now,
+    ))
+  }
+  if (statements.length) await env.DB.batch(statements)
+  return json({ accepted, rejected })
+}
+
 async function handleUpload(request, env) {
   const batch = await readBatch(request, env, 'games', MAX_GAMES_PER_REQUEST)
   if (batch.error) return batch.error
@@ -310,15 +368,18 @@ export default {
     try {
       if (request.method === 'POST' && url.pathname === '/v1/matches') return await handleUpload(request, env)
       if (request.method === 'POST' && url.pathname === '/v1/advice') return await handleAdvice(request, env)
+      if (request.method === 'POST' && url.pathname === '/v1/offers') return await handleOffers(request, env)
       if (request.method === 'GET' && url.pathname === '/v1/stats') {
         const row = await env.DB.prepare(
           "SELECT (SELECT COUNT(*) FROM games) AS games, "
           + "(SELECT COUNT(*) FROM advice_samples WHERE source = 'upstream') AS upstream, "
-          + "(SELECT COUNT(*) FROM advice_samples WHERE source = 'banma') AS banma",
+          + "(SELECT COUNT(*) FROM advice_samples WHERE source = 'banma') AS banma, "
+          + '(SELECT COUNT(*) FROM augment_offers) AS offers',
         ).first()
         return json({
           games: Number(row?.games ?? 0),
           adviceSamples: { upstream: Number(row?.upstream ?? 0), banma: Number(row?.banma ?? 0) },
+          augmentOffers: Number(row?.offers ?? 0),
         })
       }
       return json({ error: 'not_found' }, 404)

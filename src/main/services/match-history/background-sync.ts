@@ -16,6 +16,7 @@ import { FORK_MATCH_COLLECTOR_ORIGIN, IS_FORK_BUILD } from '../../fork-info.ts'
 import { getMatchHistoryDataDir } from '../../modules/app-paths.ts'
 import store from '../../modules/app-store.ts'
 import { drainForkAdviceSamples, FORK_ADVICE_SAMPLES_FILE } from '../live-advisor/fork-advice-samples.ts'
+import { drainForkAugmentOffers, FORK_AUGMENT_OFFERS_FILE } from '../live-advisor/fork-augment-offers.ts'
 import { drainForkCollector, FORK_COLLECTOR_STATE_FILE, FORK_COLLECTOR_STORE_KEY } from './fork-collector.ts'
 import type { LocalMatchHistoryService } from './local-match-history-service.ts'
 
@@ -71,6 +72,17 @@ async function runForkCollector(service: LocalMatchHistoryService): Promise<void
     })
     if (advice.status === 'uploaded' || advice.status === 'failed') {
       logger.info('[fork-collector] advice sample upload', advice)
+    }
+    // 每一轮选海克斯给了哪几张；上传前用这局战绩里自己最终的海克斯对出选了哪张。
+    const offers = await drainForkAugmentOffers({
+      enabled: store.get(FORK_COLLECTOR_STORE_KEY) !== false,
+      origin,
+      filePath: path.join(getMatchHistoryDataDir(), FORK_AUGMENT_OFFERS_FILE),
+      games: await service.getStoredGames(),
+      clientVersion: backgroundSyncClientVersion,
+    })
+    if (offers.status === 'uploaded' || offers.status === 'failed') {
+      logger.info('[fork-collector] augment offer upload', offers)
     }
   } catch (error) {
     logger.debug('[fork-collector] skipped', { error: error instanceof Error ? error.message : String(error) })

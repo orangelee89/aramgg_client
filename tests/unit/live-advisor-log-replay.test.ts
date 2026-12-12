@@ -37,6 +37,8 @@ const m = vi.hoisted(() => ({
   notify: vi.fn(),
   analyze: vi.fn(),
   snapshot: vi.fn(),
+  observeOffers: vi.fn(),
+  finishOffers: vi.fn(),
 }))
 
 vi.mock('../../src/main/data-loader.ts', () => ({ getDataLocale: () => 'zh-CN' }))
@@ -69,6 +71,10 @@ vi.mock('../../src/main/services/lcu/lcu-service.ts', () => ({
       },
     }),
   }),
+}))
+// fork：选择记录的落盘在 fork-augment-offers.test.ts 里测，这里只看有没有被喂到，测试不碰磁盘。
+vi.mock('../../src/main/services/live-advisor/fork-advice-recorder.ts', () => ({
+  observeForkAugmentOffers: m.observeOffers, finishForkAugmentOffers: m.finishOffers,
 }))
 vi.mock('../../src/main/services/live-advisor/service.ts', () => ({
   analyzeLiveMatch: m.analyze,
