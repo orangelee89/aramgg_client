@@ -12,6 +12,7 @@
  *   · 针对：对面回复多时提高重伤装。
  * 海克斯：本英雄 × 海克斯胜率打底（按场次收缩），加上和已选海克斯凑成高胜率组合的加分。
  */
+import { ANTI_HEAL_ITEMS, HIGH_HEAL_CHAMPIONS } from './matchup-constants.ts'
 import type {
   LiveAdvisorAugmentCandidate,
   LiveAdvisorBootsRecommendation,
@@ -89,14 +90,9 @@ export interface LocalAdvisorInput {
   startedAt?: number
 }
 
-// 回复/吸血明显的英雄与护盾明显的英雄（英雄 ID）。只用于「对面回复多 → 重伤」这类针对判断。
-const HIGH_HEAL_CHAMPIONS = new Set([
-  2, 8, 9, 16, 19, 36, 37, 48, 50, 75, 106, 122, 147, 154, 233, 235, 266, 267, 350, 420, 517, 887, 902,
-])
+// 护盾明显的英雄（英雄 ID）。回复型英雄和重伤装备的名单在 matchup-constants.ts，和对局表现评分共用。
 const HEAVY_SHIELD_CHAMPIONS = new Set([40, 43, 61, 117, 147, 201, 223, 427, 497, 526, 875, 888])
 const BOOT_IDS = new Set([1001, 3005, 3006, 3008, 3009, 3010, 3020, 3047, 3111, 3117, 3158])
-// 带重伤效果的装备（本地装备数据没有重伤分类，按 ID 列出）。
-const ANTI_HEAL_ITEMS = new Set([3011, 3033, 3075, 3076, 3123, 3165, 3916, 6609])
 const MERCURY_TREADS = 3111
 const PLATED_STEELCAPS = 3047
 const EMPTY_ITEM: ItemCombatStats = {
