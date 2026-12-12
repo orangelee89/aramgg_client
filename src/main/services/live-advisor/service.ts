@@ -7,6 +7,7 @@ import {
 import type {
   LiveAdvisorAnalyzeOptions,
   LiveAdvisorAnalyzeResult,
+  LiveAdvisorErrorCode,
   LiveAdvisorKeyStatusResult,
   LiveAdvisorMatchSnapshot,
   LiveAdvisorSamplePreset,
@@ -94,6 +95,7 @@ export function setLiveAdvisorApiKey(rawKey: unknown): LiveAdvisorKeyStatusResul
       data: keyStore.getStatus(),
     }
   }
+  onlineQuotaBlockedUntil = 0
   logger.info('[live-advisor] personal API key updated', {
     storageMode: saved.status.storageMode,
     encryptionAvailable: saved.status.encryptionAvailable,
@@ -104,12 +106,28 @@ export function setLiveAdvisorApiKey(rawKey: unknown): LiveAdvisorKeyStatusResul
 }
 
 export function clearLiveAdvisorApiKey(): LiveAdvisorKeyStatusResult {
+  onlineQuotaBlockedUntil = 0
   const status = keyStore.clearKey()
   logger.info('[live-advisor] personal API key cleared')
   return { success: true, data: status }
 }
 
 export const hasLiveAdvisorApiKey = (): boolean => Boolean(keyStore.readPlainKey())
+
+// fork：线上额度用完后的一段时间直接用本机计算，不再每次都去请求一遍（必然失败，还拖慢出结果）。
+// 只记在内存里：换 Key、重启都会清掉。连接测试和示例对局不受影响，始终如实请求线上。
+const QUOTA_BLOCK_DEFAULT_MS = 30 * 60_000
+const QUOTA_BLOCK_MIN_MS = 5 * 60_000
+const QUOTA_BLOCK_MAX_MS = 6 * 60 * 60_000
+let onlineQuotaBlockedUntil = 0
+
+function blockOnlineForQuota(retryAfterSeconds: number | null | undefined): void {
+  const requested = retryAfterSeconds && retryAfterSeconds > 0 ? retryAfterSeconds * 1000 : QUOTA_BLOCK_DEFAULT_MS
+  onlineQuotaBlockedUntil = Date.now() + Math.min(QUOTA_BLOCK_MAX_MS, Math.max(QUOTA_BLOCK_MIN_MS, requested))
+}
+
+/** 线上额度是否处于「已用完、暂时改用本机计算」的状态。 */
+export const isLiveAdvisorOnlineQuotaBlocked = (): boolean => Date.now() < onlineQuotaBlockedUntil
 
 /** fork：推荐来源。online = 上游线上服务（默认）；local = 本机计算（不耗额度）。 */
 export const getLiveAdvisorSource = (): LiveAdvisorSource =>
@@ -242,8 +260,9 @@ export async function analyzeLiveMatch(
   logger.info('[live-advisor] analyze requested', { phase, useSampleMatch })
 
   const apiKey = keyStore.readPlainKey()
-  // fork：选了本地计算，或选了线上但没有 Key，都走本机引擎。
-  const useLocal = getLiveAdvisorSource() === 'local' || !apiKey
+  // fork：选了本地计算、选了线上但没有 Key、或线上额度刚用完，都走本机引擎。
+  const quotaBlocked = !useSampleMatch && Boolean(apiKey) && getLiveAdvisorSource() === 'online' && isLiveAdvisorOnlineQuotaBlocked()
+  const useLocal = getLiveAdvisorSource() === 'local' || !apiKey || quotaBlocked
 
   const snapshot = capturedSnapshot ?? (await collectLiveAdvisorSnapshot({
     fallbackChampionId: options.fallbackChampionId,
@@ -266,18 +285,42 @@ export async function analyzeLiveMatch(
     }
   }
 
-  if (useLocal || !apiKey) return analyzeLiveMatchLocally(snapshot, options)
-
   const candidateOverride = Array.isArray(options.candidateAugmentsOverride)
     ? options.candidateAugmentsOverride
         .map((id) => Number(id))
         .filter((id) => Number.isSafeInteger(id) && id > 0)
         .slice(0, 4)
     : null
-
-  const requestBody = {
+  const requestInput = {
     ...snapshot.request,
     ...(candidateOverride && candidateOverride.length > 0 ? { candidateAugments: candidateOverride } : {}),
+  }
+
+  // fork：本机计算，并把结果记成「斑马本机」样本；fallback 写明是因为线上的什么问题才改用本机的。
+  const analyzeLocally = async (fallback?: LiveAdvisorErrorCode): Promise<LiveAdvisorAnalyzeResult> => {
+    const local = await analyzeLiveMatchLocally(snapshot, options)
+    if (local.success && local.data) {
+      void recordForkAdviceSample({
+        snapshot,
+        source: 'banma',
+        ...(fallback ? { fallback } : {}),
+        requestBody: {
+          ...requestInput,
+          options: {
+            ...(options.mode ? { mode: options.mode } : {}),
+            ...(options.maxNextItems != null ? { maxNextItems: options.maxNextItems } : {}),
+          },
+        },
+        response: local.data,
+      })
+    }
+    return local
+  }
+
+  if (useLocal || !apiKey) return analyzeLocally(quotaBlocked ? 'quota_exceeded' : undefined)
+
+  const requestBody = {
+    ...requestInput,
     options: {
       mode: options.mode ?? 'both',
       maxNextItems: options.maxNextItems ?? 4,
@@ -306,13 +349,18 @@ export async function analyzeLiveMatch(
 
   if (result.success) {
     logger.info('[live-advisor] analyze succeeded', logPayload)
-    // fork：把这次的输入和上游返回的建议记下来（回大厅后上传到 fork 自己的收集端），不等它完成。
-    if (result.data) void recordForkAdviceSample({ snapshot, requestBody, response: result.data })
+    // fork：把这次的输入和上游返回的建议记成「原作者」样本（回大厅后上传到 fork 自己的收集端），不等它完成。
+    if (result.data) void recordForkAdviceSample({ snapshot, source: 'upstream', requestBody, response: result.data })
   } else {
     logger.warn('[live-advisor] analyze failed', logPayload)
-    // fork：线上失败（额度用完、服务器超时等）时用本地计算兜底，保证局内总有结果。
-    const local = await analyzeLiveMatchLocally(snapshot, options)
-    if (local.success) return local
+    if (result.errorCode === 'quota_exceeded') blockOnlineForQuota(result.quota?.retryAfterSeconds)
+    // fork：线上失败（额度用完、服务器超时等）时用本机计算兜底，保证局内总有结果。
+    // 连接测试和示例对局不兜底：要如实告诉用户线上这边的结果（Key 不对、额度用完）。
+    if (!useSampleMatch) {
+      const local = await analyzeLocally(result.errorCode)
+      // 把线上回的额度信息带上，界面才能显示「额度已用完」。
+      if (local.success) return { ...local, ...(result.quota ? { quota: result.quota } : {}) }
+    }
   }
 
   return result

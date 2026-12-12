@@ -32,10 +32,13 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   PRIMARY KEY (day, source)
 );
 
--- 线上实时决策的「输入局面 + 上游返回的建议」，一次分析一行，用来对照校准本地推荐。
+-- 实时决策的「输入局面 + 得到的建议」，一次分析一行，用来对照校准本地推荐。
+-- source：upstream = 原作者的线上服务，banma = 斑马本机计算；fallback 只在 banma 上有，写线上因为什么改用了本机。
 -- game_hash 和 games 表相同，可以把建议和这局的结果对上；没有玩家名和 PUUID。
 CREATE TABLE IF NOT EXISTS advice_samples (
   sample_id TEXT PRIMARY KEY,
+  source TEXT NOT NULL,
+  fallback TEXT,
   game_hash TEXT,
   champion_id INTEGER NOT NULL,
   engine_version TEXT,
@@ -52,3 +55,4 @@ CREATE TABLE IF NOT EXISTS advice_samples (
 
 CREATE INDEX IF NOT EXISTS idx_advice_game ON advice_samples (game_hash);
 CREATE INDEX IF NOT EXISTS idx_advice_champion ON advice_samples (champion_id);
+CREATE INDEX IF NOT EXISTS idx_advice_source ON advice_samples (source);

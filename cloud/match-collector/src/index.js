@@ -1,6 +1,7 @@
 // fork：斑马小镇对局数据收集端。
 // POST /v1/matches  客户端打完后上传对局（英雄、装备、海克斯、KDA、胜负、数值统计、玩家 PUUID），按对局哈希去重。
-// POST /v1/advice   客户端上传线上实时决策的「输入局面 + 上游返回的建议」，用来对照校准本地推荐。
+// POST /v1/advice   客户端上传实时决策的「输入局面 + 得到的建议」，用来对照校准本地推荐。
+//                    每条带来源：upstream = 原作者的线上服务，banma = 斑马本机计算。
 // GET  /v1/stats    返回已收集的对局数和建议样本数。
 // 不接收、不保存玩家名 / Riot ID 和对局原始 ID。PUUID 是为了黑名单功能和把同一个人的多局归到一起。
 // 请求体字段全部按白名单严格校验，多余字段直接丢弃。
@@ -30,6 +31,7 @@ const MAX_JSON_KEYS = 60
 const MAX_JSON_STRING = 600
 const JSON_KEY_PATTERN = /^[A-Za-z0-9_]{1,40}$/
 const DROPPED_JSON_KEYS = new Set(['iconUrl', 'sourceUrl'])
+const ADVICE_SOURCES = ['upstream', 'banma']
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
@@ -174,6 +176,9 @@ function sanitizeAdviceCombat(combat) {
 export function sanitizeAdviceSample(sample) {
   if (!sample || typeof sample !== 'object') return null
   if (typeof sample.sampleId !== 'string' || !/^[0-9a-f]{32}$/.test(sample.sampleId)) return null
+  if (!ADVICE_SOURCES.includes(sample.source)) return null
+  const fallback = sample.source === 'banma' && typeof sample.fallback === 'string' && /^[a-z_]{1,40}$/.test(sample.fallback)
+    ? sample.fallback : undefined
   if (!isInt(sample.capturedAt, 1_600_000_000_000, 4_102_444_800_000)) return null
   if (typeof sample.locale !== 'string' || !/^[A-Za-z-]{2,12}$/.test(sample.locale)) return null
   if (sample.gameHash !== undefined && (typeof sample.gameHash !== 'string' || !/^[0-9a-f]{64}$/.test(sample.gameHash))) return null
@@ -183,7 +188,7 @@ export function sanitizeAdviceSample(sample) {
   if (!response.augmentRecommendation && !response.itemRecommendation) return null
   const combat = sanitizeAdviceCombat(sample.combat)
   const clean = compact({
-    sampleId: sample.sampleId, capturedAt: sample.capturedAt, locale: sample.locale,
+    sampleId: sample.sampleId, source: sample.source, fallback, capturedAt: sample.capturedAt, locale: sample.locale,
     request, combat, response, gameHash: sample.gameHash,
   })
   return new TextEncoder().encode(JSON.stringify(clean)).length <= MAX_SAMPLE_BYTES ? clean : null
@@ -240,11 +245,11 @@ async function handleAdvice(request, env) {
     const meta = clean.response.meta && typeof clean.response.meta === 'object' ? clean.response.meta : {}
     const text = (value) => (typeof value === 'string' ? value.slice(0, 40) : null)
     statements.push(env.DB.prepare(
-      'INSERT OR IGNORE INTO advice_samples (sample_id, game_hash, champion_id, engine_version, patch, game_time, locale, '
+      'INSERT OR IGNORE INTO advice_samples (sample_id, source, fallback, game_hash, champion_id, engine_version, patch, game_time, locale, '
       + 'captured_day, request, combat, response, client_version, received_at) '
-      + 'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)',
+      + 'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)',
     ).bind(
-      clean.sampleId, clean.gameHash ?? null, clean.request.myChampion, text(meta.engineVersion), text(meta.gamePatch),
+      clean.sampleId, clean.source, clean.fallback ?? null, clean.gameHash ?? null, clean.request.myChampion, text(meta.engineVersion), text(meta.gamePatch),
       clean.request.gameState?.gameTimeSeconds ?? null, clean.locale, new Date(clean.capturedAt).toISOString().slice(0, 10),
       JSON.stringify(clean.request), clean.combat ? JSON.stringify(clean.combat) : null, JSON.stringify(clean.response),
       batch.clientVersion, now,
@@ -301,9 +306,14 @@ export default {
       if (request.method === 'POST' && url.pathname === '/v1/advice') return await handleAdvice(request, env)
       if (request.method === 'GET' && url.pathname === '/v1/stats') {
         const row = await env.DB.prepare(
-          'SELECT (SELECT COUNT(*) FROM games) AS games, (SELECT COUNT(*) FROM advice_samples) AS samples',
+          "SELECT (SELECT COUNT(*) FROM games) AS games, "
+          + "(SELECT COUNT(*) FROM advice_samples WHERE source = 'upstream') AS upstream, "
+          + "(SELECT COUNT(*) FROM advice_samples WHERE source = 'banma') AS banma",
         ).first()
-        return json({ games: Number(row?.games ?? 0), adviceSamples: Number(row?.samples ?? 0) })
+        return json({
+          games: Number(row?.games ?? 0),
+          adviceSamples: { upstream: Number(row?.upstream ?? 0), banma: Number(row?.banma ?? 0) },
+        })
       }
       return json({ error: 'not_found' }, 404)
     } catch (error) {
