@@ -56,3 +56,28 @@ CREATE TABLE IF NOT EXISTS advice_samples (
 CREATE INDEX IF NOT EXISTS idx_advice_game ON advice_samples (game_hash);
 CREATE INDEX IF NOT EXISTS idx_advice_champion ON advice_samples (champion_id);
 CREATE INDEX IF NOT EXISTS idx_advice_source ON advice_samples (source);
+
+-- 合并视图：一局一行，把对局本身和这局里各个斑马用户各自上传的实时决策样本拼在一起。
+-- · 对局（10 个人的英雄、装备、最终海克斯、KDA、结算数值）不管被几个人上传，games 里只有一行；
+-- · 每个人只能提供自己的那部分（实时决策时看到的候选海克斯、当时的局面和得到的建议），
+--   靠相同的 game_hash 挂到同一局上，champion_id 说明是这局里的哪个人。
+-- 视图是读的时候现拼的，不另存一份，所以不会有两边数据不一致的问题。
+CREATE VIEW IF NOT EXISTS merged_games AS
+SELECT
+  g.game_hash,
+  g.platform,
+  g.patch,
+  g.duration,
+  g.game_day,
+  g.detail,
+  g.participants,
+  (SELECT COUNT(*) FROM advice_samples a WHERE a.game_hash = g.game_hash) AS advice_count,
+  (SELECT COUNT(DISTINCT a.champion_id) FROM advice_samples a WHERE a.game_hash = g.game_hash) AS advice_players,
+  (SELECT json_group_array(json(sample)) FROM (
+     SELECT json_object(
+       'championId', a.champion_id, 'source', a.source, 'fallback', a.fallback, 'gameTime', a.game_time,
+       'request', json(a.request), 'response', json(a.response)
+     ) AS sample
+     FROM advice_samples a WHERE a.game_hash = g.game_hash ORDER BY a.game_time, a.received_at
+   )) AS advice
+FROM games g;
