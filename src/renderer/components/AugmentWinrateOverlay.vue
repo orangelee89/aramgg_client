@@ -24,7 +24,8 @@
           :champion-id="Number(championId) || null" :local-augments="displayAugments" />
         <InGameGuide v-if="championId" compact
           :champion-id="Number(championId)" :champion-name="championName"
-          :route="buildRoutes[0]" :loading="loading || championDataLoading"
+          :route="buildRoutes[0]" :routes="buildRoutes" :owned-items="guideOwnedItems" :items="itemsData"
+          :loading="loading || championDataLoading"
           :item-name="getItemName" :item-icon="getItemIconUrl" />
       </div>
 
@@ -54,7 +55,8 @@
             class="px-4 py-3" :champion-id="Number(championId) || null" :local-augments="displayAugments" />
           <InGameGuide v-else
             :champion-id="Number(championId)" :champion-name="championName"
-            :route="buildRoutes[0]" :augments="displayAugments" :loading="championDataLoading"
+            :route="buildRoutes[0]" :routes="buildRoutes" :owned-items="guideOwnedItems" :items="itemsData"
+            :augments="displayAugments" :loading="championDataLoading"
             :item-name="getItemName" :item-icon="getItemIconUrl" />
         </div>
       </div>
@@ -604,6 +606,17 @@ const championLinks = ref({})
 const displayAugments = ref([])
 const benchPreviewRecommendation = ref(null)
 const unsubscribeEvents = []
+// fork：局内你现在背包里的装备（来自实时决策的局面快照），推荐出装按它挑路线。
+const liveOwnedItems = ref({ championId: null, items: [] })
+const applyLiveOwnedItems = (session) => {
+  const request = session?.snapshot?.request
+  liveOwnedItems.value = request
+    ? { championId: Number(request.myChampion) || null, items: Array.isArray(request.myItems) ? request.myItems : [] }
+    : { championId: null, items: [] }
+}
+// 快照是上一局或别的英雄留下的就不用。
+const guideOwnedItems = computed(() =>
+  liveOwnedItems.value.championId === Number(championId.value) ? liveOwnedItems.value.items : [])
 const itemSetApplying = ref(false)
 const itemSetAutoEnabled = ref(true)
 const itemSetToast = ref({ type: '', message: '' })
@@ -1409,6 +1422,9 @@ onMounted(() => {
       closeOverlay('augment-cleared')
     }
   }))
+
+  void electronAPI.liveAdvisor?.getSession?.()?.then(applyLiveOwnedItems).catch(() => {})
+  unsubscribeEvents.push(electronAPI.events.on('live-advisor-session-changed', applyLiveOwnedItems))
 
   unsubscribeEvents.push(electronAPI.events.on('game-started', () => {
     if (isSidePanel.value) {
