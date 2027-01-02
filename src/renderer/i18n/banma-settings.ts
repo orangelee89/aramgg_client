@@ -2,6 +2,12 @@
 export const banmaSettingsMessages = {
   'zh-CN': {
     title: '斑马设置',
+    updatePromptTitle: '发现新版本{version}',
+    updatePromptDownloading: '正在下载 {progress}。下载完会自动安装，并重新打开斑马小镇。',
+    updatePromptReady: '新版本已经下载好，{seconds} 秒后自动安装并重新打开斑马小镇。',
+    updatePromptInstalling: '正在安装，装好后会自动重新打开…',
+    updatePromptLater: '稍后再说',
+    updatePromptNow: '立即更新',
     localEngineTitle: '斑马云端推荐',
     localEngineDescription: '打开后出装和海克斯建议一律由斑马小镇自己的云端计算，不消耗线上额度。默认关闭，优先用原作者的线上服务（需要 Key）；没有 Key、额度用完或线上失败时会自动改用斑马云端。计算时会把当前局面（英雄、装备、海克斯、金币等，不含玩家名字）发到斑马小镇的服务器，不保存；连不上时用本机的简化公式兜底。',
     shareMatchDataTitle: '分享对局数据',
@@ -15,6 +21,12 @@ export const banmaSettingsMessages = {
   },
   'en-US': {
     title: 'Banma settings',
+    updatePromptTitle: 'New version available{version}',
+    updatePromptDownloading: 'Downloading {progress}. It will install automatically and reopen the app when the download finishes.',
+    updatePromptReady: 'The new version is downloaded. Installing and reopening the app in {seconds} seconds.',
+    updatePromptInstalling: 'Installing. The app will reopen automatically…',
+    updatePromptLater: 'Later',
+    updatePromptNow: 'Update now',
     localEngineTitle: 'Banma cloud advisor',
     localEngineDescription: 'When on, item and augment advice always comes from this fork\'s own cloud service and uses no online credits. Off by default, which prefers the original author\'s online service (needs a key); without a key, when credits run out or when the online request fails, the fork\'s cloud takes over automatically. The current match state (champions, items, augments, gold and so on, no player names) is sent to the fork\'s server for the calculation and is not stored; if the server is unreachable, simplified formulas on this PC are used instead.',
     shareMatchDataTitle: 'Share match data',
@@ -28,6 +40,12 @@ export const banmaSettingsMessages = {
   },
   'zh-TW': {
     title: '斑馬設定',
+    updatePromptTitle: '發現新版本{version}',
+    updatePromptDownloading: '正在下載 {progress}。下載完會自動安裝，並重新開啟斑馬小鎮。',
+    updatePromptReady: '新版本已經下載好，{seconds} 秒後自動安裝並重新開啟斑馬小鎮。',
+    updatePromptInstalling: '正在安裝，裝好後會自動重新開啟…',
+    updatePromptLater: '稍後再說',
+    updatePromptNow: '立即更新',
     localEngineTitle: '斑馬雲端推薦',
     localEngineDescription: '開啟後出裝和增幅裝置建議一律由斑馬小鎮自己的雲端計算，不消耗線上額度。預設關閉，優先用原作者的線上服務（需要 Key）；沒有 Key、額度用完或線上失敗時會自動改用斑馬雲端。計算時會把目前局面（英雄、裝備、增幅裝置、金幣等，不含玩家名稱）傳到斑馬小鎮的伺服器，不保存；連不上時用本機的簡化公式兜底。',
     shareMatchDataTitle: '分享對局資料',

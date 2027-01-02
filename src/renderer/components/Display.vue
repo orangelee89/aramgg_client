@@ -390,6 +390,26 @@
                 </p>
             </footer>
 
+            <!-- fork：打开 app 时的更新提醒，下载完倒数后自动安装并重新打开 -->
+            <div v-if="showUpdatePrompt && !showQuitConfirm" class="app-modal-overlay">
+                <section class="app-modal" role="dialog" aria-modal="true" aria-labelledby="update-prompt-title">
+                    <div class="app-modal-copy">
+                        <h2 id="update-prompt-title">{{ t('banmaSettings.updatePromptTitle', { version: updatePromptVersion }) }}</h2>
+                        <p v-if="updatePromptMode === 'downloading'">{{ t('banmaSettings.updatePromptDownloading', { progress: updateProgressText }) }}</p>
+                        <p v-else-if="updatePromptMode === 'ready'">{{ t('banmaSettings.updatePromptReady', { seconds: updatePromptSecondsLeft }) }}</p>
+                        <p v-else>{{ t('banmaSettings.updatePromptInstalling') }}</p>
+                    </div>
+                    <div v-if="updatePromptMode !== 'installing'" class="app-modal-actions">
+                        <button class="app-modal-action secondary" type="button" @click="postponeUpdatePrompt">
+                            {{ t('banmaSettings.updatePromptLater') }}
+                        </button>
+                        <button v-if="updatePromptMode === 'ready'" class="app-modal-action danger" type="button" @click="installUpdateNow">
+                            {{ t('banmaSettings.updatePromptNow') }}
+                        </button>
+                    </div>
+                </section>
+            </div>
+
             <div v-if="showQuitConfirm" class="app-modal-overlay" @click.self="cancelQuitApp" @keydown.esc.stop="cancelQuitApp">
                 <section class="app-modal" role="dialog" aria-modal="true" aria-labelledby="quit-title">
                     <div class="app-modal-copy">
@@ -500,6 +520,7 @@ import {
     SelectValue,
 } from './ui/select/index.js'
 import { useAppUpdate } from '../composables/use-app-update.ts'
+import { useUpdatePrompt } from '../composables/use-update-prompt.ts'
 import { usePostGameShare } from '../composables/use-post-game-share.ts'
 import { electronAPI } from '../native/electron-api.ts'
 import { trackAnalyticsEvent } from '../services/analytics.ts'
@@ -602,6 +623,7 @@ const versionHint = computed(() => {
 })
 
 const {
+    appUpdateState,
     manualUpdateDownloadUrl,
     updatePanelClass,
     updateTitle,
@@ -618,6 +640,19 @@ const {
     checkAppUpdate,
     installAppUpdate,
 } = useAppUpdate(versionInfo)
+
+// fork：打开 app 时的更新提醒
+const {
+    showUpdatePrompt,
+    updatePromptMode,
+    updatePromptSecondsLeft,
+    installUpdateNow,
+    postponeUpdatePrompt,
+} = useUpdatePrompt(appUpdateState, installAppUpdate)
+const updatePromptVersion = computed(() => {
+    const version = String(appUpdateState.value?.latestVersion || '').replace(/^v/i, '')
+    return version ? ` v${version}` : ''
+})
 
 const changelogEntries = computed(() => {
     return Array.isArray(versionInfo.value?.changelog) ? versionInfo.value.changelog : []
