@@ -4,7 +4,7 @@
       <img :src="getChampionSquareIconUrl(championId)" :alt="championName" class="h-8 w-8 shrink-0 rounded border border-[var(--lol-border-soft)]" />
       <div class="min-w-0">
         <h2 class="m-0 text-base font-bold text-[var(--lol-gold-2)]">{{ championName || t('augment.championFallback', { id: championId }) }}</h2>
-        <p class="m-0 text-xs text-[var(--lol-muted)]">{{ route?.title || t('inGameGuide.title') }}</p>
+        <p class="m-0 text-xs text-[var(--lol-muted)]">{{ activeRoute?.title || t('inGameGuide.title') }}</p>
       </div>
     </header>
     <p v-if="loading" class="text-xs text-[var(--lol-muted)]">{{ t('augment.loadingChampion') }}</p>
@@ -12,8 +12,9 @@
       <section>
         <h3 class="mb-2 mt-0 text-xs font-bold text-[var(--lol-gold-2)]">{{ t('inGameGuide.core') }}</h3>
         <div v-if="core.length" class="grid grid-cols-3 gap-2">
-          <div v-for="id in core" :key="id" class="flex min-w-0 items-center gap-1">
-            <img :src="itemIcon(id)" :alt="itemName(id)" class="h-8 w-8 shrink-0 rounded border border-[var(--lol-border-soft)]" />
+          <div v-for="id in core" :key="id" class="flex min-w-0 items-center gap-1" :class="{ 'opacity-50': ownedSet.has(Number(id)) }">
+            <img :src="itemIcon(id)" :alt="itemName(id)" class="h-8 w-8 shrink-0 rounded border"
+              :class="Number(id) === nextItem ? 'border-[var(--lol-gold-2)] ring-1 ring-[var(--lol-gold-2)]' : 'border-[var(--lol-border-soft)]'" />
             <span class="line-clamp-2 text-[11px] leading-4">{{ itemName(id) }}</span>
           </div>
         </div>
@@ -61,11 +62,16 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getAugmentIconUrl, getChampionSquareIconUrl } from '../service/cdn'
 import { getSkillKey, getSkillPriority } from '../service/champion-build-routes.js'
+import { pickBuildForOwned } from '../service/banma-build-pick.ts'
 
 const props = defineProps({
   championId: Number,
   championName: String,
   route: Object,
+  // fork：传了全部路线和背包时，按已买的装备挑最对得上的一条；不传就还是用 route。
+  routes: { type: Array, default: () => [] },
+  ownedItems: { type: Array, default: () => [] },
+  items: { type: [Object, Array], default: () => ({}) },
   augments: { type: Array, default: () => [] },
   loading: Boolean,
   heldTab: Boolean,
@@ -75,9 +81,18 @@ const props = defineProps({
 })
 const { t } = useI18n()
 // Each core record is one complete combination; do not mix competing builds.
-const core = computed(() => (props.route?.coreItems?.[0]?.items || props.route?.fullItems?.[0]?.items || []).slice(0, 3))
-const later = computed(() => (props.route?.itemExtensions || []).map(item => item.itemId).filter(id => !core.value.includes(id)).slice(0, 3))
-const skills = computed(() => props.route?.skillOrders?.[0]?.skillOrder || [])
+const picked = computed(() => props.routes.length ? pickBuildForOwned(props.routes, props.ownedItems, props.items) : null)
+const activeRoute = computed(() => picked.value?.route || props.route)
+const core = computed(() => picked.value?.core.length
+  ? picked.value.core
+  : (activeRoute.value?.coreItems?.[0]?.items || activeRoute.value?.fullItems?.[0]?.items || []).slice(0, 3))
+const later = computed(() => picked.value?.core.length
+  ? picked.value.later
+  : (activeRoute.value?.itemExtensions || []).map(item => item.itemId).filter(id => !core.value.includes(id)).slice(0, 3))
+// 背包里的散件投入最多的那件核心装：金框标出来，下一件做它最省钱。
+const nextItem = computed(() => picked.value?.next ?? null)
+const ownedSet = computed(() => new Set(props.ownedItems.map(Number)))
+const skills = computed(() => activeRoute.value?.skillOrders?.[0]?.skillOrder || [])
 const priority = computed(() => {
   const [primary, secondary, tertiary] = getSkillPriority(skills.value)
   return t('augment.skillPriority', { primary, secondary, tertiary })
